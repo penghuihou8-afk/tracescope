@@ -1,0 +1,45 @@
+[
+  {
+    "id": "r",
+    "parentId": null,
+    "name": "Plan",
+    "startMs": 0,
+    "endMs": 10000,
+    "status": "ok"
+  },
+  {
+    "id": "a",
+    "parentId": "r",
+    "name": "Find documents",
+    "startMs": 0,
+    "endMs": 7000,
+    "status": "ok"
+  },
+  {
+    "id": "b",
+    "parentId": "r",
+    "name": "Call model",
+    "startMs": 3000,
+    "endMs": 9000,
+    "status": "ok"
+  },
+  {
+    "id": "c",
+    "parentId": "a",
+    "name": "Read",
+    "startMs": 200,
+    "endMs": 1400,
+    "status": "error"
+  },
+  {
+    "id": "d",
+    "parentId": "a",
+    "name": "Read",
+    "startMs": 1700,
+    "endMs": 6300,
+    "status": "ok",
+    "retryOf": "c",
+    "inputTokens": 200,
+    "outputTokens": 75
+  }
+]

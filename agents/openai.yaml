@@ -1,0 +1,5 @@
+interface:
+  display_name: "TraceScope"
+  short_description: "Explain parallel spans and compare trace latency"
+  brand_color: "#3057bd"
+  default_prompt: "Use $tracescope to explain the latency and overlap in my trace and show the evidence."
