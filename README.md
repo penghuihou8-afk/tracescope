@@ -1,67 +1,41 @@
 # TraceScope
 
-[简体中文](README.zh-CN.md) · [Agent instructions](SKILL.md) · [Field guide](references/playbook.md) · [Examples](examples/)
+[简体中文](README.zh-CN.md) · [Skill](SKILL.md) · [Examples](examples/)
 
-## Where did the ten seconds go?
+TraceScope puts model calls, tool calls and retries on one timeline so you can see how long an agent run took from start to finish.
 
-When several operations overlap, adding span durations exaggerates latency. Read one run on a shared clock, compare it with another, and find a testable bottleneck.
+The five spans in [run.json](examples/run.json) add up to **28.8 seconds**. The user waited **10 seconds**.
 
-![The direct children run for 7 s and 6 s, overlapping by 4 s. Two reads are nested inside the first child. Together the direct children cover 9 s. The uncovered second might be waiting or uninstrumented work.](docs/preview.svg)
+![Document search runs from 0 to 7 seconds and the model runs from 3 to 9. Both reads happen inside the search.](docs/preview.svg)
 
-The direct children run for 7 s and 6 s, overlapping by 4 s. Two reads are nested inside the first child. Together the direct children cover 9 s. The uncovered second might be waiting or uninstrumented work.
+Search took 7 seconds and the model took 6. They ran together for 4 seconds, so the two branches covered **9 seconds**. Search already includes the failed read and its retry.
 
-## Try it without Python
+No child span covers the last second. The trace alone can't tell us whether the agent was waiting or doing work we didn't instrument.
 
-**In your browser** · [Download ZIP](https://github.com/penghuihou8-afk/tracescope/archive/refs/heads/main.zip) and open `lab.html`. Load a normalized span array. Filter by depth or errors. The full parent timing stays fixed while you filter. All examples are synthetic. Use Print report to save a PDF.
+## Explore the trace
 
-**With an agent** · Install the skill with the optional [Skills CLI](https://github.com/vercel-labs/skills) or use the manual path below.
+[Download the project](https://github.com/penghuihou8-afk/tracescope/archive/refs/heads/main.zip), unzip it and open `lab.html`. Set **Depth** to **Roots + one level** to see the two branches. Switch back to **All levels** to inspect the retry.
+
+## Install the skill
 
 ```sh
 npx skills add penghuihou8-afk/tracescope
 ```
 
-Try this prompt in Codex. In Claude Code, use `/tracescope` with the same request.
+Attach a redacted trace to a Codex session and try this prompt.
 
-> $tracescope Explain this trace in plain English. Show the overlap, error recovery and one latency experiment that preserves output quality.
+> $tracescope Which two operations took the longest? How much did they overlap? Did the failed read recover?
 
-<details><summary>Manual installation, updates and removal</summary>
+## Compare runs
 
-Copy the extracted folder containing SKILL.md to one of these project paths. Rename the folder exactly as shown. Keep scripts and references together.
-
-| Client | Project folder |
-| --- | --- |
-| Codex | `.agents/skills/tracescope/` |
-| Claude Code | `.claude/skills/tracescope/` |
-
-Start a fresh session. Check the skill appears and try the sample question. For updates compare your edits before replacing this one folder. To uninstall move that folder out of the discovery path. Other clients may require different paths.
-
-</details>
-
-## Choose a workflow
-
-| Task | What you get |
-| --- | --- |
-| One slow run | Read wall time, active branches, repeated coverage and self time. |
-| Two versions | Compare wall time and aggregate self time by operation name. |
-| Usage review | Follow explicit retries and sum reported token counters. Flat pricing is optional. |
-
-## Reproduce the analysis
-
-For exact calculations use Python 3.9+ from the project root. Choose fresh output paths.
+Run this from the repository root with Python 3.9+, then open `comparison.html`.
 
 ```sh
-python3 scripts/analyze.py --demo --html report.html --json report.json
 python3 scripts/analyze.py examples/run.json --before examples/baseline.csv --html comparison.html
-python3 scripts/analyze.py examples/agent.jsonl --anonymous --rates 1 2 --json usage.json
-python3 -B -m unittest -v
 ```
 
-The browser and the script work locally. The agent can explain a small case directly in chat. The local CLI accepts files up to 32 MB each. The browser accepts text up to 2 MB and includes a resettable sample.
+The [baseline](examples/baseline.csv) took 12.5 seconds, so the new run finished 2.5 seconds sooner. The baseline lacks separate read spans. That change in instrumentation alone can make search appear to spend less time on its own work.
 
-## Limitations and privacy
+The script reads JSON, [JSONL](examples/agent.jsonl), CSV and a single trace in OTLP JSON. The first three use millisecond timestamps and the fields in [run.json](examples/run.json). The browser takes a JSON array in that format.
 
-Canonical CSV, JSONL and JSON use millisecond timestamps. One OTLP JSON trace is supported for timings and errors. The sample rates above are fictional USD per million tokens. Check for parent counters before pricing. Nesting alone cannot prove a critical path.
-
-Use redacted inputs. Your agent may transmit context under its own data policy. Review local outputs before sharing. Client installation paths are documented for manual verification.
-
-[Evaluation cases](docs/evaluation.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md)
+[Manual install](docs/install.md) · [Method](references/playbook.md) · [Evaluation](docs/evaluation.md) · [Contributing](CONTRIBUTING.md)
