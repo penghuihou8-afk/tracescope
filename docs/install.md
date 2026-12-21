@@ -1,18 +1,31 @@
-# Manual installation
+# Install
 
-[Download the archive](https://github.com/penghuihou8-afk/tracescope/archive/refs/heads/main.zip) and extract it. Copy the directory containing `SKILL.md` into your project, keeping its scripts and references together.
+Install directly from GitHub with the skills CLI.
 
-| Client | Path from project root |
-| --- | --- |
-| Codex | `.agents/skills/tracescope/SKILL.md` |
-| Claude Code | `.claude/skills/tracescope/SKILL.md` |
+```sh
+npx skills add penghuihou8-afk/agent-trace
+```
 
-Start a new session in the project. Try `$tracescope` in Codex or `/tracescope` in Claude Code with the example from the [README](../README.md). For a CLI install, see [Skills CLI](https://github.com/vercel-labs/skills).
+## Local install
 
-Save any local edits before replacing the folder to update. To uninstall a manual copy, move its folder out of the skills directory.
+Unpack the project so that `agent-trace/SKILL.md` is directly inside the folder. Keep `scripts/`, `assets/`, `examples/` and `references/` beside it. Use Python 3.9 or newer for the analyzer.
 
-## 手动安装
+From the parent directory, a client with the skills CLI can discover and install the local project.
 
-[下载并解压](https://github.com/penghuihou8-afk/tracescope/archive/refs/heads/main.zip)，将含有 `SKILL.md` 的文件夹改名为 `tracescope`，连同脚本和参考资料一起放到上表对应的项目目录。重新打开会话，在 Codex 中输入 `$tracescope`，或在 Claude Code 中输入 `/tracescope`，接上[中文示例](../README.zh-CN.md)中的问题。
+```sh
+npx skills add ./agent-trace --list
+npx skills add ./agent-trace
+```
 
-更新前请备份本地修改。要卸载手动安装的版本，将该文件夹移出技能目录即可。
+Alternatively, copy the complete folder to your project's `.agents/skills/agent-trace/` for Codex or `.claude/skills/agent-trace/` for Claude Code. Keep an existing installation intact until you have reviewed it. Start a new session and invoke `$agent-trace` in Codex or `/agent-trace` in Claude Code.
+
+> Compare ./after with ./before. Which change deserves a replay? Include the offline report.
+
+To check the analyzer directly, run these commands from the project folder.
+
+```sh
+python3 -B -m unittest -v
+python3 -B scripts/analyze.py examples/join.json --out local/first-run
+```
+
+Open `local/first-run/report.html` locally. Use a fresh destination on subsequent runs. The optional [public dataset rebuild](../examples/public/README.md) has a separate dependency.

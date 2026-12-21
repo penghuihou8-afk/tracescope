@@ -1,41 +1,68 @@
-# TraceScope
+# Agent Trace
 
-[简体中文](README.zh-CN.md) · [Skill](SKILL.md) · [Examples](examples/)
+Turn an agent trace into an offline report. Find slow calls, check for duplicate token counts, and compare latency across releases.
 
-TraceScope puts model calls, tool calls and retries on one timeline so you can see how long an agent run took from start to finish.
+[简体中文](README.zh-CN.md) · [Sample report](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html) · [Install](docs/install.md) · [Data sources](examples/public/README.md)
 
-The five spans in [run.json](examples/run.json) add up to **28.8 seconds**. The user waited **10 seconds**.
+A weather lookup took **4.08 seconds**. Add up the 12 spans and you get **24.22 seconds**. Each parent already includes the time its children took. Select `Step 2` in the waterfall and you’ll see that a model call accounts for almost all of its 2.85 seconds. The weather tool itself took 0.078 milliseconds.
 
-![Document search runs from 0 to 7 seconds and the model runs from 3 to 9. Both reads happen inside the search.](docs/preview.svg)
+[![Weather trace with Step 2 selected. It accounts for 69.9% of elapsed time.](docs/report.jpg)](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html)
 
-Search took 7 seconds and the model took 6. They ran together for 4 seconds, so the two branches covered **9 seconds**. Search already includes the failed read and its retry.
+Save [report.html](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html) locally, open it in a browser and select **EN**. Switch between the two weather runs. Under **Usage & cost**, the agent, model wrapper and completion each recorded the same usage. Adding every counter gives 9,840 tokens. Keeping the deepest counters gives **3,280**.
 
-No child span covers the last second. The trace alone can't tell us whether the agent was waiting or doing work we didn't instrument.
+## When to use it
 
-## Explore the trace
+| Question | Where to look |
+| --- | --- |
+| Should I speed up retrieval or generation first? | Select a span and simulate a 30% reduction. A parallel branch can absorb the entire gain. |
+| Why did usage triple after an SDK change? | Check parent counters against their descendants. Enter unit prices to estimate cost on consistent counters. |
+| Did the agent retry the same tool five times? | Inspect failures, linked retries and repeated calls separately. Jump to the matching span. |
+| The mean went down. Why are users still waiting? | Compare median and P95 latency, inspect slow runs and check coverage for outcomes and usage. |
 
-[Download the project](https://github.com/penghuihou8-afk/tracescope/archive/refs/heads/main.zip), unzip it and open `lab.html`. Set **Depth** to **Roots + one level** to see the two branches. Switch back to **All levels** to inspect the retry.
+<details>
+<summary>Compare 1,400 public runs</summary>
 
-## Install the skill
+[![Latency distributions, runs with errors and output tokens by model for MBPP and NL2Bash.](docs/compare.jpg)](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html)
+
+The Compare tab uses a separate public dataset. Two Qwen3 models each ran the same 700 tasks. Answer scores are unavailable, so success stays blank. An agent can recover from a tool error. Execution environments can differ, which limits comparisons between models.
+
+</details>
+
+## Inputs
+
+Supply one file or a folder with one run per file. Optionally supply a baseline. Supported formats are JSON, JSONL, NDJSON, CSV and single-trace OTLP JSON.
+
+Each span needs a unique string `id` and two timestamps in milliseconds, `startMs` and `endMs`. Include `name` and `parentId` to reconstruct the call tree. Optional fields capture status, token usage, explicit dependencies (`dependsOn`), retries (`retryOf`) and a run-level success label. See the [input contract and calculations](references/playbook.md).
+
+## Run a review
 
 ```sh
-npx skills add penghuihou8-afk/tracescope
+npx skills add penghuihou8-afk/agent-trace
 ```
 
-Attach a redacted trace to a Codex session and try this prompt.
+[Install the skill](docs/install.md) and give your agent the trace paths and a question.
 
-> $tracescope Which two operations took the longest? How much did they overlap? Did the failed read recover?
+> Use $agent-trace to compare traces/v2 against traces/v1. Did P95 change? Show me the slowest run in v2 and the first call worth investigating. Include the report and CSVs.
 
-## Compare runs
-
-Run this from the repository root with Python 3.9+, then open `comparison.html`.
+Or run the analyzer directly from the project root with Python 3.9+. Choose a fresh output directory.
 
 ```sh
-python3 scripts/analyze.py examples/run.json --before examples/baseline.csv --html comparison.html
+python3 scripts/analyze.py examples/agent.jsonl --before examples/baseline.csv --out local/review
 ```
 
-The [baseline](examples/baseline.csv) took 12.5 seconds, so the new run finished 2.5 seconds sooner. The baseline lacks separate read spans. That change in instrumentation alone can make search appear to spend less time on its own work.
+Try the [parallel retrieval example](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/parallel.html) with [synthetic spans](examples/join.json). In **Simulator**, choose `Retrieve` and reduce its duration by 30%. You save zero time with fixed starts, or 1.2 seconds if generation can start as soon as retrieval finishes.
 
-The script reads JSON, [JSONL](examples/agent.jsonl), CSV and a single trace in OTLP JSON. The first three use millisecond timestamps and the fields in [run.json](examples/run.json). The browser takes a JSON array in that format.
+## Outputs
 
-[Manual install](docs/install.md) · [Method](references/playbook.md) · [Evaluation](docs/evaluation.md) · [Contributing](CONTRIBUTING.md)
+| File | Contents |
+| --- | --- |
+| `report.html` | Interactive English and Chinese report with CSV export and what-if controls |
+| `metrics.json` | Span tree, counters, dependency chains, warnings and cohort statistics |
+| `spans.csv` | One row per span with offset, duration, child coverage, overlap and tokens |
+| `issues.csv` | Row references for failures, retries, repeated calls, counter checks and timing issues |
+| `runs.csv` | Wall time, outcome, errors, usage and estimated cost per run |
+| `comparison.csv` | Sample size, P50, P95, success, means and coverage by cohort |
+
+For folders, the waterfall and span-level files cover the slowest current run. Group statistics include all runs. P95 requires 20 runs per group. Missing outcomes and costs stay blank.
+
+Analysis runs locally. Check names, titles and timing before sharing. `--anonymous` replaces span names and the report title. [Privacy](SECURITY.md) · [Reproduce the public example](examples/public/README.md) · [Test cases](docs/evaluation.md)

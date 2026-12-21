@@ -1,6 +1,6 @@
 ---
 name: Reproducible issue
-about: Report an incorrect TraceScope decision or calculation
+about: Report an incorrect Agent Trace decision or calculation
 ---
 
 ### Environment

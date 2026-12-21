@@ -1,5 +1,5 @@
 interface:
-  display_name: "TraceScope"
-  short_description: "Explain parallel spans and compare trace latency"
-  brand_color: "#3057bd"
-  default_prompt: "Use $tracescope to explain the latency and overlap in my trace and show the evidence."
+  display_name: "Agent Trace"
+  short_description: "Inspect latency, retries and token cost across agent runs"
+  brand_color: "#7866EF"
+  default_prompt: "Use $agent-trace to explain the latency and overlap in my trace and show the evidence."

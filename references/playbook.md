@@ -1,37 +1,57 @@
-# Trace reasoning
+# Trace contract and analysis guide
 
-## Map exports conservatively
+## Minimum example
 
-| Source | Mapping | Caution |
-| --- | --- | --- |
-| Canonical JSON / CSV / JSONL | id, parentId, name, startMs, endMs, optional status | All offsets must share an origin. Blank parent indicates a root. |
-| OTLP JSON | resourceSpans → scopeSpans → spans | One trace only. Converts Unix nanoseconds to ms. Status code 2 marks error. Token attributes need a separate mapping. |
-| Observation exports | Map observation ID and parent observation ID, convert ISO timestamps with timezone to ms | Product and export versions vary. Inspect real columns and show a mapping table before transforming. |
-| Run exports | Use the run ID and parent run ID, select the same root run, map start and end timestamps | Linked calls may be causal without being nested. Explain any links lost. |
-| Screenshot | Transcribe visible times and labels only | Approximate missing times as ranges or request a timeline. |
+```json
+{
+  "success": true,
+  "spans": [
+    {"id":"r","name":"Agent","kind":"agent","startMs":0,"endMs":920},
+    {"id":"a","parentId":"r","name":"Search","kind":"tool","startMs":20,"endMs":220,"status":"ok"},
+    {"id":"b","parentId":"r","name":"Answer","kind":"model","startMs":250,"endMs":900,"dependsOn":["a"],"inputTokens":120,"outputTokens":18}
+  ]
+}
+```
 
-Nested OTLP wrappers and timestamps containing nanoseconds may lose sub-millisecond precision. Do not derive billing from API durations. Never count summary usage together with its child model calls. Report whether cached reads, writes and reasoning tokens are included.
+Use UTF-8. Each input file holds one run, up to 32,000,000 bytes. Keep the same clock across all spans. Avoid rounding before normalization.
 
-## Walk through an overlap
+| Field | Meaning |
+| --- | --- |
+| `id` | Unique nonempty string within the file |
+| `startMs`, `endMs` | Finite absolute or relative milliseconds with end ≥ start |
+| `parentId` | Omit or use null for a root. Parent links form a forest. |
+| `name`, `kind` | Name defaults to ID. Kinds are agent, step, model, tool or other. Some names imply a display color when kind is absent. |
+| `status` | ok, success, succeeded or completed indicate a completed span. failed, error, failure, timeout, canceled or cancelled indicate a failed span. Everything else is unknown. |
+| `retryOf` | Earlier completed span ID. An explicit retry link does not imply a scheduling dependency. |
+| `dependsOn` | Array of distinct completed sibling IDs. Each must start earlier and end by this span's start. Use JSON or JSONL. |
+| `inputTokens`, `outputTokens` | Optional nonnegative integers. Omit missing directions. Zero means measured zero. |
+| `success` | Boolean or null on the outer JSON object, supplied by an independent task evaluator. |
 
-The root is [0,10]. A runs [0,7] and B [3,9]. Their union covers nine seconds. The four seconds shared by A and B count twice in a naive sum. Root self time equals 10 − 9 = 1 second. A nested call inside A contributes to A's own breakdown and must not be subtracted again from the root.
+JSON accepts a bare array or the wrapper above. JSONL and NDJSON use one span per line. CSV uses the same column names without arrays, with empty optional cells. For OTLP JSON the path is `resourceSpans[].scopeSpans[].spans[]`. The adapter maps one trace ID, span and parent IDs, name, Unix nanosecond bounds, status code and integer `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` attributes. Other events, links and provider-specific fields are ignored. Raw vendor conversation logs, binary OTLP and screenshots require preprocessing.
 
-If both children launch independently and the parent waits for both, finishing A two seconds earlier may change nothing. Finishing B two seconds earlier moves the join point from 9 to 7. These are conditional predictions. A span tree lacks dependency edges, so never assert a precise critical path from nesting alone.
+## Time, coverage and gaps
 
-## Failure triage
+Wall time runs from the earliest start to the latest finish, including gaps between roots. Summed time counts every span. For direct children, intersect each interval with its parent and merge overlapping intervals. Coverage is the union length. Self time is parent duration minus coverage. Repeated time is the sum of clipped child durations minus coverage. It can exceed the duration of the parent. A gap may be queueing, missing instrumentation or local work. It does not measure CPU.
 
-1. Find the earliest failing interval, then look for a parent that recovers. A successful parent can hide a degraded result.
-2. Compare intended operation, request identity and retryOf. Similar names alone can indicate independent shards.
-3. Separate repeated latency, queueing and extra tokens. Use disjoint intervals when describing additional wall time.
-4. Compare like outcomes under the same task. Pair stable operation names. A split or rename can appear as unrelated additions and removals.
-5. For a single observation avoid claims about P95. For a cohort report sample size, selection rule and the same percentile definition on each side.
+For each sibling group, follow the latest finisher back through the latest completed declared predecessor. Ties select one path. This gives one local chain under the stated dependencies. Shared parents and sequential timestamps alone cannot identify a global critical path. Clipped timestamps disable simulation.
 
-## Answer format
+## What changes if a span shrinks?
 
-One sentence describing outcome, a table of operation, start, total, own time, overlap and evidence, then one falsifiable optimization. Mark missing context and list any assumptions behind a cost estimate.
+1. Contract the selected span as a unit by 0–90% of its duration. Keep its start fixed.
+2. In fixed mode, keep all other starts. In linked mode, visit siblings by start time. Move each linked start earlier by the change in the latest finish among its declared predecessors. Preserve the measured gap after that finish.
+3. At each join, subtract the new latest finish from the old latest finish. Apply this saving to the parent duration, preserving its original tail. Continue to the root group.
+4. Hold resource contention, retries, output length and all other work constant. A parent that returns early, cancels work or streams partial results violates the join assumption.
 
-## Input contract and calculation notes
+In [join.json](../examples/join.json), Retrieve finishes at 4 s and Generate finishes at 9 s. The side branch ends at 6 s. A 30% shorter Retrieve moves Generate's finish to 7.8 s only in linked mode. The parent keeps a 1 s tail and finishes at 8.8 s.
 
+## Counters and rates
 
+For each direction, keep the deepest reporting spans on each branch. Ignore any ancestor counter with a reporting descendant. Equal subtotals are consistent with a rollup. Unequal values may reflect partial coverage or a different measuring scope. Inspect those rows before using the retained amount. Pricing is withheld for conflicting totals or different sets of input and output reporters. Missing counters on unmetered branches remain unknown.
 
-Supply one trace per file. Use an array or a spans wrapper. Each entry has a unique string id, optional parentId, name, startMs and endMs. All times share the same clock. Optional status values include error, failure and failed. Optional retryOf references a span ID. inputTokens and outputTokens are nonnegative integers on individual calls. The OTLP JSON adapter accepts resourceSpans / scopeSpans / spans with nanosecond timestamps and status codes. It handles timings and errors only. Convert other formats in a separate temporary file, documenting units. Never invent missing spans.
+For a uniform price, multiply each reported direction by its USD price per million, add and divide by one million. A single current file requires both directions when rates are requested. For a batch, unpriced runs stay in latency statistics. Browser rate changes affect the open view only. Regenerate with `--rates` for estimates in exported batch files.
+
+## Reading tables
+
+Folders use immediate files with supported extensions sorted by filename, starting at run 1. A tied maximum selects the first run. Span references in JSON and CSV are zero-based. The visual row #01 corresponds to row 0. One-file comparisons group self time by exact operation name. Concurrent deltas can overlap.
+
+P50 and P95 use sorted observation number `ceil(p × n)`. P95 is hidden below 20 runs. Latency includes failures and unlabeled runs. Success uses only explicit labels. Each average uses observations available for that metric. Report the labeled, metered or priced count alongside it. Compare like-for-like tasks and check whether long timeouts or missing traces bias the result. The general folder analyzer does not match task IDs across folders.

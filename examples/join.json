@@ -1,0 +1,8 @@
+{
+  "spans": [
+    {"id":"root","name":"Agent","kind":"agent","startMs":0,"endMs":10000},
+    {"id":"retrieval","parentId":"root","name":"Retrieve","kind":"tool","startMs":0,"endMs":4000},
+    {"id":"side","parentId":"root","name":"Check references","kind":"tool","startMs":0,"endMs":6000},
+    {"id":"model","parentId":"root","name":"Generate","kind":"model","startMs":4000,"endMs":9000,"dependsOn":["retrieval"]}
+  ]
+}

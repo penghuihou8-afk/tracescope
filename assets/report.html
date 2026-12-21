@@ -1,0 +1,1867 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';base-uri 'none';form-action 'none'"
+    />
+    <title>Agent Trace</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: dark;
+        --bg: #0c101b;
+        --panel: #141b2a;
+        --soft: #1b2438;
+        --line: #2b354b;
+        --muted: #9baac4;
+        --ice: #eff4ff;
+        --blue: #83acff;
+        --purple: #b69bff;
+        --mint: #54e0c3;
+        --amber: #ffc379;
+        --red: #ff929c;
+      }
+      body {
+        background:
+          radial-gradient(ellipse at 42% 0, #18213a66, transparent 58%),
+          var(--bg);
+        color: var(--ice);
+        margin: 0;
+        font:
+          14px/1.55 -apple-system,
+          "Segoe UI",
+          "PingFang SC",
+          Arial,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        background: var(--soft);
+        color: var(--ice);
+        border: 1px solid #34405a;
+        padding: 8px 13px;
+        border-radius: 8px;
+        cursor: pointer;
+        max-width: 100%;
+      }
+      button:hover,
+      select:hover {
+        border-color: #849ae0;
+        background: #2a3854;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--mint);
+        outline-offset: 3px;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(25px, 2.5vw, 35px);
+        line-height: 1.28;
+        letter-spacing: -0.03em;
+        overflow-wrap: anywhere;
+      }
+      h2 {
+        font-size: 18px;
+        letter-spacing: -0.02em;
+      }
+      h3 {
+        font-size: 15px;
+      }
+      .wrap {
+        width: min(94%, 1280px);
+        margin: auto;
+      }
+      header {
+        background: #0e1422;
+        border-bottom: 1px solid var(--line);
+      }
+      .bar,
+      .logo,
+      nav,
+      .row,
+      .end,
+      .tools,
+      .seg,
+      .pair,
+      .legend,
+      .foot,
+      .values,
+      .strip,
+      .statline,
+      .title,
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .bar,
+      .row,
+      .pair,
+      .title,
+      .foot,
+      .statline {
+        justify-content: space-between;
+      }
+      .bar {
+        min-height: 68px;
+      }
+      .logo {
+        font: 700 21px Arial;
+        letter-spacing: -0.8px;
+        gap: 9px;
+        white-space: nowrap;
+      }
+      nav {
+        align-self: stretch;
+        gap: 24px;
+      }
+      nav button {
+        border: 0;
+        border-radius: 0;
+        border-bottom: 3px solid transparent;
+        padding: 4px 0 1px;
+        background: transparent;
+        color: #aab8d1;
+        white-space: nowrap;
+      }
+      nav button.on,
+      nav button:hover {
+        border-color: #a699ff;
+        color: white;
+        background: none;
+      }
+      .actions button {
+        padding: 7px 13px;
+        font-size: 13px;
+      }
+      .primary {
+        background: #aca1ff;
+        border-color: #aca1ff;
+        color: #12142a;
+        font-weight: 650;
+      }
+      .primary:hover {
+        color: #161126;
+        background: #c2baff;
+      }
+      .title {
+        margin: 28px 0 22px;
+        flex-wrap: wrap;
+      }
+      .muted,
+      small,
+      .hint,
+      .foot {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .hint {
+        margin-top: 6px;
+      }
+      .mono,
+      code {
+        font:
+          12px/1.5 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        letter-spacing: 0.01em;
+      }
+      .pill,
+      .tag {
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 12px;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        white-space: nowrap;
+        color: #92edda;
+        background: #123730;
+      }
+      .pill:before {
+        content: "";
+        background: currentColor;
+        border-radius: 50%;
+        width: 6px;
+        height: 6px;
+      }
+      .tag {
+        background: #26304b;
+        color: #c3baff;
+      }
+      .warn {
+        background: #3d2e26;
+        color: #ffd299;
+      }
+      .bad {
+        background: #442736;
+        color: #ffa4b2;
+      }
+      .tools {
+        flex-wrap: wrap;
+      }
+      .tools select {
+        min-width: 215px;
+      }
+      .box,
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        min-width: 0;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 15px;
+        margin-bottom: 18px;
+      }
+      .card {
+        padding: 16px 21px;
+        position: relative;
+        overflow: hidden;
+      }
+      .card label {
+        color: #b9c6dd;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .card b,
+      .huge {
+        font-size: 32px;
+        letter-spacing: -1px;
+        line-height: 1.5;
+        font-weight: 650;
+      }
+      .card small {
+        display: block;
+        font-size: 12px;
+      }
+      .card .symbol {
+        position: absolute;
+        top: 16px;
+        right: 18px;
+        opacity: 0.89;
+      }
+      .card em {
+        color: var(--muted);
+        font-style: normal;
+        font-size: 17px;
+        letter-spacing: 0;
+      }
+      .mint {
+        color: var(--mint);
+      }
+      .blue {
+        color: var(--blue);
+      }
+      .purple {
+        color: var(--purple);
+      }
+      .amber {
+        color: var(--amber);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 2.38fr) minmax(300px, 1fr);
+        gap: 17px;
+        align-items: start;
+      }
+      .pad {
+        padding: 21px 23px;
+      }
+      .sect {
+        margin: 17px 0;
+      }
+      .seg {
+        background: #0e1420;
+        border: 1px solid var(--line);
+        padding: 3px;
+        gap: 3px;
+        border-radius: 8px;
+      }
+      .seg button {
+        border: 0;
+        font-size: 12px;
+        background: none;
+        padding: 5px 10px;
+        color: #acb8cc;
+        border-radius: 5px;
+      }
+      .seg button.on {
+        background: #303c59;
+        color: white;
+      }
+      .legend {
+        flex-wrap: wrap;
+        gap: 7px 16px;
+        font-size: 12px;
+        color: #afbdd2;
+      }
+      .legend i {
+        display: inline-block;
+        height: 8px;
+        width: 8px;
+        border-radius: 2px;
+        margin-right: 6px;
+      }
+      .water {
+        overflow: auto;
+        max-height: 640px;
+        --left: 34%;
+        --right: 79px;
+      }
+      .water > div {
+        min-width: 620px;
+      }
+      .track,
+      .ticks {
+        display: grid;
+        grid-template-columns: var(--left) 1fr var(--right);
+        align-items: center;
+        border-bottom: 1px solid #273146;
+      }
+      .ticks {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #101828;
+        color: #9baac4;
+        font-size: 11px;
+        min-height: 34px;
+      }
+      .ticks .row {
+        gap: 2px;
+      }
+      .track {
+        width: 100%;
+        border-radius: 0;
+        border-width: 0 0 1px;
+        text-align: left;
+        background: transparent;
+        padding: 0;
+        font-size: 13px;
+      }
+      .track:hover,
+      .track.active {
+        background: #242e49;
+      }
+      .track.active {
+        box-shadow: inset 3px 0 #a592ff;
+      }
+      .track:last-child {
+        border-bottom: none;
+      }
+      .op {
+        padding: 0 9px 0 19px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .tree {
+        color: #65799a;
+        margin-right: 6px;
+      }
+      .op i {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        margin-right: 7px;
+      }
+      .track .val,
+      .ticks .val {
+        text-align: right;
+        padding: 0 15px 0 2px;
+        font-size: 12px;
+        color: #c2cee1;
+      }
+      .rail {
+        background: linear-gradient(90deg, #35435d99 1px, transparent 1px) 0
+          0/20% 100%;
+        position: relative;
+        height: 36px;
+        border-right: 1px solid #32405a;
+      }
+      .rail i {
+        position: absolute;
+        top: 10px;
+        height: 16px;
+        min-width: 3px;
+        border-radius: 4px;
+        opacity: 0.94;
+      }
+      .rail i:after {
+        content: "";
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: 4px;
+        background: linear-gradient(90deg, #ffffff15, #080e320d);
+      }
+      .active .rail i {
+        box-shadow: 0 0 12px #9480ff66;
+        outline: 1px solid #f0ebffc2;
+      }
+      .note {
+        border-top: 1px solid var(--line);
+        padding: 13px 22px;
+        font-size: 12px;
+        color: #a2b0c8;
+      }
+      .detail {
+        background:
+          radial-gradient(circle at 100% 0%, #3f34704a, transparent 50%),
+          var(--panel);
+      }
+      .detail h2 {
+        font-size: 22px;
+        margin: 12px 0 6px;
+        overflow-wrap: anywhere;
+      }
+      .circle {
+        display: grid;
+        place-items: center;
+        width: 115px;
+        height: 115px;
+        border-radius: 100%;
+        flex: none;
+      }
+      .circle div {
+        display: grid;
+        place-items: center;
+        background: #171e30;
+        width: 94px;
+        height: 94px;
+        border-radius: 100%;
+        font-size: 23px;
+        font-weight: 620;
+        letter-spacing: -1px;
+      }
+      .statline {
+        margin: 16px 0;
+        justify-content: flex-start;
+        gap: 22px;
+      }
+      .statline b {
+        font: 600 25px/1.55 Arial;
+        display: block;
+      }
+      .pair {
+        padding: 11px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+        align-items: baseline;
+        gap: 15px;
+      }
+      .pair span {
+        color: #9eacc4;
+      }
+      .pair b {
+        font-weight: 550;
+        text-align: right;
+        overflow-wrap: anywhere;
+      }
+      .pair:last-child {
+        border: 0;
+      }
+      .detail p,
+      .message {
+        color: #c2cde2;
+        font-size: 13px;
+        line-height: 1.75;
+      }
+      .detail p {
+        margin: 16px 0;
+      }
+      .detail .primary {
+        width: 100%;
+      }
+      .message {
+        padding: 15px 19px;
+        border-radius: 10px;
+        background: #1b2540;
+        border: 1px solid #32466c;
+        margin: 15px 0;
+      }
+      .message b {
+        color: #bcd6ff;
+      }
+      .foot {
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 20px 0 32px;
+        font-size: 12px;
+      }
+      .list {
+        overflow: auto;
+        max-height: 540px;
+      }
+      table {
+        border-collapse: collapse;
+        white-space: nowrap;
+        width: 100%;
+        text-align: right;
+      }
+      td,
+      th {
+        font-size: 13px;
+        padding: 13px 17px;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        position: sticky;
+        top: 0;
+        background: #192338;
+        color: #aabbd8;
+        font-size: 12px;
+        font-weight: 550;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+        padding-left: 23px;
+      }
+      tr:last-child td {
+        border: 0;
+      }
+      tbody tr:hover {
+        background: #1b2740;
+      }
+      .link {
+        color: #acbcff;
+        padding: 2px 0;
+        border: 0;
+        background: none;
+        text-align: left;
+      }
+      .end {
+        flex-wrap: wrap;
+      }
+      .end label {
+        max-width: 47%;
+        display: grid;
+        gap: 6px;
+        font-size: 13px;
+        color: #c0cee3;
+      }
+      .end input {
+        max-width: 100%;
+        width: 154px;
+      }
+      .strip {
+        margin: 17px 0 3px;
+        gap: 3px;
+        height: 15px;
+        border-radius: 4px;
+        overflow: hidden;
+        background: #26344e;
+      }
+      .strip i {
+        height: 100%;
+        display: block;
+      }
+      .dash {
+        height: 13px;
+        background: #27314a;
+        position: relative;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .dash i {
+        position: absolute;
+        left: 0;
+        top: 0;
+        height: 100%;
+        background: #8272ef;
+      }
+      .twin {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 17px;
+      }
+      .barline {
+        display: grid;
+        grid-template-columns: 160px 1fr 87px;
+        gap: 12px;
+        align-items: center;
+        margin: 17px 0;
+        font-size: 13px;
+      }
+      .barline strong {
+        text-align: right;
+      }
+      input[type="range"] {
+        width: 100%;
+        padding: 0;
+        margin: 18px 0 8px;
+        accent-color: #af99ff;
+      }
+      .sim {
+        font-size: 38px;
+        line-height: 1.35;
+        letter-spacing: -1px;
+        font-weight: 600;
+        color: var(--mint);
+        margin: 14px 0;
+      }
+      select {
+        max-width: 100%;
+      }
+      summary {
+        cursor: pointer;
+      }
+      a {
+        color: #aabaff;
+      }
+      @media (max-width: 1000px) {
+        .bar {
+          flex-wrap: wrap;
+          padding-top: 12px;
+        }
+        nav {
+          order: 3;
+          width: 100%;
+          overflow: auto;
+        }
+        nav button {
+          padding: 3px 0 10px;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .card {
+          padding: 14px;
+        }
+        .card .symbol {
+          display: none;
+        }
+        .statline {
+          justify-content: flex-start;
+        }
+        .title {
+          margin: 22px 0 18px;
+        }
+      }
+      @media (max-width: 680px) {
+        .wrap {
+          width: 93%;
+        }
+        .card b {
+          font-size: 25px;
+        }
+        .card small {
+          font-size: 11px;
+        }
+        .card {
+          padding: 12px;
+        }
+        .cards {
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+        .pad {
+          padding: 16px;
+        }
+        .bar {
+          gap: 11px;
+        }
+        .logo {
+          font-size: 18px;
+          gap: 6px;
+        }
+        .actions {
+          gap: 6px;
+        }
+        .actions button {
+          padding: 6px 9px;
+        }
+        .row {
+          flex-wrap: wrap;
+        }
+        .ticks .row {
+          flex-wrap: nowrap;
+        }
+        .twin {
+          grid-template-columns: 1fr;
+        }
+        .tools {
+          gap: 8px;
+        }
+        .tools select {
+          min-width: 145px;
+          max-width: 100%;
+        }
+        .barline {
+          grid-template-columns: 106px 1fr 64px;
+          font-size: 12px;
+          gap: 6px;
+        }
+        nav {
+          gap: 18px;
+          font-size: 13px;
+        }
+        .water > div {
+          min-width: 0;
+        }
+        .water {
+          --left: 40%;
+          --right: 56px;
+        }
+        .track .val,
+        .ticks .val {
+          padding-right: 6px;
+          font-size: 10px;
+        }
+        .track {
+          font-size: 11px;
+        }
+        .op {
+          padding-left: 9px;
+        }
+        .op i {
+          display: none;
+        }
+        .tree {
+          margin-right: 1px;
+        }
+        .ticks .row {
+          font-size: 9px;
+        }
+        .ticks span:not(:first-child):not(:last-child) {
+          display: none;
+        }
+        .ticks span:last-child {
+          display: inline;
+        }
+        .ticks .row {
+          justify-content: space-between;
+        }
+        .note {
+          padding: 12px;
+        }
+        .seg button {
+          padding: 5px 8px;
+        }
+        .foot {
+          font-size: 11px;
+        }
+      }
+      @media print {
+        * {
+          print-color-adjust: exact;
+        }
+        header,
+        .seg,
+        .actions,
+        button:not(.track):not(.link) {
+          display: none !important;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .water,
+        .list {
+          max-height: none;
+          overflow: visible;
+        }
+        .track {
+          break-inside: avoid;
+        }
+        th,
+        td {
+          font-size: 10px;
+          padding: 6px;
+        }
+        .wrap {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="logo">
+          <svg width="33" height="33" viewBox="0 0 36 36" aria-hidden="true">
+            <rect x="1" y="12" width="10" height="20" rx="4" fill="#82aaff" />
+            <rect x="13" y="4" width="10" height="24" rx="4" fill="#b19bff" />
+            <rect
+              x="25"
+              y="17"
+              width="10"
+              height="15"
+              rx="4"
+              fill="#64e0c5"
+            /></svg
+          >Agent Trace
+        </div>
+        <nav id="tabs"></nav>
+        <div class="actions">
+          <button id="lang"></button
+          ><button id="export" class="primary"></button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="title" class="title"></div>
+      <div id="view"></div>
+      <footer id="footer" class="foot"></footer>
+    </main>
+    <script type="application/json" id="data">
+      __DATA__
+    </script>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id),
+        D = JSON.parse($("data").textContent);
+      let zh = D.lang === "zh",
+        tab = 0,
+        which = 0,
+        level = 0,
+        active = 0,
+        pct = 30,
+        mode = "fixed",
+        rates = D.rates || [null, null];
+      let R, S, kids, children, base;
+      const t = (a, b) => (zh ? a : b),
+        esc = (x) =>
+          String(x).replace(/[<>&"']/g, (c) => "&#" + c.charCodeAt(0) + ";"),
+        fmt = (n, d = 2) =>
+          n == null
+            ? "—"
+            : n.toLocaleString("en-US", { maximumFractionDigits: d });
+      const ms = (n) =>
+        n == null
+          ? "—"
+          : Math.abs(n) >= 1000
+            ? fmt(n / 1000) + " s"
+            : fmt(n, Math.abs(n) < 1 ? 3 : 2) + " ms";
+      const sec = (n) => (n == null ? "—" : fmt(n / 1000) + " s");
+      const frac = (n, d) => (d ? fmt((n / d) * 100, 1) + "%" : "—");
+      const button = (s, a, c = "") =>
+          "<button " + a + ' class="' + c + '">' + s + "</button>",
+        tag = (s, c = "") => '<span class="tag ' + c + '">' + s + "</span>";
+      const opt = (i, s, on) =>
+        '<option value="' +
+        i +
+        '" ' +
+        (on ? "selected" : "") +
+        ">" +
+        s +
+        "</option>";
+      const row = (k, v) =>
+        '<div class="pair"><span>' + k + "</span><b>" + v + "</b></div>";
+      const note = (s) => '<div class="note">' + s + "</div>",
+        msg = (s) => '<div class="message">' + s + "</div>",
+        line = (s, v = "") =>
+          '<div class="row"><h2>' + s + "</h2>" + v + "</div>";
+      const title = (s, v = "") => '<div class="pad">' + line(s, v) + "</div>";
+      const table = (heads, rows) =>
+        '<div class="list"><table><thead><tr>' +
+        heads.map((x) => "<th>" + x + "</th>").join("") +
+        "</tr></thead><tbody>" +
+        rows
+          .map(
+            (r) =>
+              "<tr>" + r.map((x) => "<td>" + x + "</td>").join("") + "</tr>",
+          )
+          .join("") +
+        "</tbody></table></div>";
+      const gid = (i) => "#" + String(i + 1).padStart(2, "0");
+      const label = (i) => gid(i) + "　" + esc(S[i].name);
+      const link = (i) => button(label(i), 'data-jump="' + i + '"', "link");
+      const legend = (c, x) =>
+        '<span><i style="background:' + c + '"></i>' + x + "</span>";
+      const classify = (s) =>
+        s.status === "error"
+          ? "#ff899d"
+          : {
+              model: "#ad93ff",
+              step: "#81a9ff",
+              tool: "#55e1c2",
+              agent: "#638ae8",
+              other: "#7896bd",
+            }[s.kind];
+      function select(w) {
+        which = w;
+        R = w ? D.alternate : D;
+        S = R.spans;
+        children = Array.from({ length: S.length + 1 }, () => []);
+        base = S.length;
+        S.forEach((s, i) => children[s.parent ?? base].push(i));
+        kids = (i) => children[i];
+        active =
+          S.reduce(
+            (best, s, i) =>
+              s.depth > 0 &&
+              (best == null || s.ms > S[best].ms) &&
+              kids(s.parent).length > 1
+                ? i
+                : best,
+            null,
+          ) ?? 0;
+        if (D.public)
+          active = S.findIndex((s) => s.name === (w ? "Step 1" : "Step 2"));
+      }
+      select(0);
+      const icons = [
+        "M3 13a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 8v5l4 2M9 1h6",
+        "M4 6h16M4 12h10M9 18h11M2 6h0M2 12h0M7 18h0",
+        "M12 2l10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5",
+        "M4 12l5 5L20 6",
+      ];
+      function cards(items) {
+        return (
+          '<div class="cards">' +
+          items
+            .map(
+              ([a, b, c, col = ""], i) =>
+                '<div class="card"><label>' +
+                a +
+                '</label><div class="' +
+                col +
+                '"><b>' +
+                b +
+                "</b></div><small>" +
+                c +
+                '</small><svg class="symbol ' +
+                (col || "blue") +
+                '" width="19" height="19" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="' +
+                icons[i] +
+                '"/></svg></div>',
+            )
+            .join("") +
+          "</div>"
+        );
+      }
+      const T = () => R.reported_tokens;
+      const total = (k = "reported") =>
+        Object.values(T()).reduce((a, b) => a + b[k], 0);
+      const valid = () => Object.keys(T()).length === 2 && !R.ambiguous;
+      const tok = () => (Object.keys(T()).length ? fmt(total()) : "—");
+      const issueCounts = (code) =>
+        R.issues.filter((z) => z.code === code).length;
+      const status = (s) =>
+        s.status === "ok"
+          ? t("执行正常", "OK")
+          : s.status === "error"
+            ? t("执行异常", "Error")
+            : t("未标注", "Unset");
+      function metrics() {
+        let r = R;
+        return cards([
+          [
+            t("端到端耗时", "Wall time"),
+            ms(r.wall_ms),
+            t("各层累计 ", "Summed spans · ") + ms(r.summed_ms),
+            "blue",
+          ],
+          [
+            t("调用记录", "Spans"),
+            S.length,
+            t("最大层级 ", "Max depth · ") +
+              fmt(S.reduce((n, s) => Math.max(n, s.depth + 1), 0)),
+          ],
+          [
+            t("已记录 Token", "Reported tokens"),
+            tok(),
+            !valid()
+              ? t("计数缺失或有冲突", "Missing or conflicting counts")
+              : t("排除重复 ", "Excluded · ") + fmt(total("raw") - total()),
+            "purple",
+          ],
+          [
+            t("异常调用", "Failed spans"),
+            r.errors,
+            t("显式重试 ", "Linked retries · ") + r.explicit_retries,
+            r.errors ? "amber" : "mint",
+          ],
+        ]);
+      }
+      function waterfall() {
+        const w = R.wall_ms || 1;
+        let visible = S.map((s, i) => i).filter(
+          (i) =>
+            level === 0 ||
+            (level === 1 && S[i].depth <= 2) ||
+            (level === 2 && (!kids(i).length || S[i].status === "error")),
+        );
+        if (!visible.includes(active)) active = visible[0];
+        return (
+          '<section class="box"><div class="pad">' +
+          line(
+            t("调用时间线", "Trace waterfall"),
+            '<div class="seg">' +
+              [
+                t("全部", "All"),
+                t("前三级", "Top 3"),
+                t("末级与异常", "Leaves & errors"),
+              ]
+                .map((l, j) =>
+                  button(l, 'data-level="' + j + '"', level === j ? "on" : ""),
+                )
+                .join("") +
+              "</div>",
+          ) +
+          '<div class="legend hint">' +
+          legend("#80a5ff", t("任务与步骤", "Agents & steps")) +
+          legend("#ad93ff", t("模型", "Model")) +
+          legend("#55e1c2", t("工具", "Tool")) +
+          legend("#ff899d", t("异常", "Error")) +
+          '</div></div><div class="water"><div><div class="ticks"><div class="op">' +
+          t("调用名称", "Operation") +
+          '</div><div class="row">' +
+          [0, 1, 2, 3, 4, 5]
+            .map(
+              (i) =>
+                "<span>" +
+                fmt((R.wall_ms * i) / 5 / (w >= 1000 ? 1000 : 1), 2) +
+                (i === 5 ? (w >= 1000 ? "s" : "ms") : "") +
+                "</span>",
+            )
+            .join("") +
+          '</div><div class="val">' +
+          t("耗时", "Time") +
+          "</div></div>" +
+          visible
+            .map((i) => {
+              let s = S[i],
+                c = classify(s);
+              return button(
+                '<span class="op"><span style="padding-left:' +
+                  Math.min(5, s.depth) * 1.5 +
+                  'ch"></span>' +
+                  (s.depth ? '<span class="tree">└</span>' : "") +
+                  '<i style="background:' +
+                  c +
+                  '"></i>' +
+                  esc(s.name) +
+                  '</span><span class="rail"><i style="left:min(calc(100% - 3px),' +
+                  (100 * s.offset) / w +
+                  "%);width:" +
+                  (100 * s.ms) / w +
+                  "%;background:" +
+                  c +
+                  '"></i></span><span class="val">' +
+                  ms(s.ms) +
+                  "</span>",
+                'data-row="' +
+                  i +
+                  '" title="' +
+                  label(i) +
+                  " · " +
+                  ms(s.ms) +
+                  '"',
+                "track" + (active === i ? " active" : ""),
+              );
+            })
+            .join("") +
+          "</div></div>" +
+          note(
+            t(
+              "点选一行查看明细。父级已包含子调用，短条最小宽度为 3 像素。",
+              "Select a span. Parent times include children. Bars have a 3 px minimum.",
+            ),
+          ) +
+          "</section>"
+        );
+      }
+      function details() {
+        const s = S[active],
+          part = R.wall_ms ? s.ms / R.wall_ms : 0;
+        let cohort = kids(s.parent ?? base),
+          root = s.parent == null;
+        let desc = s.last
+          ? cohort.length > 1
+            ? t(
+                "这条分支最后结束。先确认父任务是否等待它，再估算提速收益。",
+                "This branch finished last. Check whether its parent actually waited for it.",
+              )
+            : t(
+                "同层没有其他分支。自身时间可能包含未记录的等待。",
+                "No sibling branches. Self time can include uninstrumented waits.",
+              )
+          : t(
+              "同层另有调用更晚结束。仅缩短这一步，可能不会减少总耗时。",
+              "A sibling finished later. Speeding up this span alone may save no wall time.",
+            );
+        if (s.status === "error")
+          desc = t(
+            "先核对失败是否被后续重试恢复，再判断整次任务的结果。",
+            "Check for recovery before inferring task failure.",
+          );
+        return (
+          '<aside class="box detail pad">' +
+          line(
+            t("调用详情", "Span inspector"),
+            tag(
+              gid(active) + "　" + status(s),
+              s.status === "error" ? "bad" : "",
+            ),
+          ) +
+          "<h2>" +
+          esc(s.name) +
+          '</h2><div class="statline"><div class="circle" style="background:conic-gradient(' +
+          classify(s) +
+          " " +
+          part * 360 +
+          'deg,#29334c 0)"><div>' +
+          frac(s.ms, R.wall_ms) +
+          "</div></div><div><small>" +
+          t("占总耗时", "Share of wall time") +
+          "</small><b>" +
+          ms(s.ms) +
+          "</b><small>" +
+          t("共 ", "of ") +
+          ms(R.wall_ms) +
+          "</small></div></div>" +
+          row(
+            t("起止偏移", "Start → end"),
+            ms(s.offset) + " → " + ms(s.offset + s.ms),
+          ) +
+          row(t("自身耗时", "Self time"), ms(s.self_ms)) +
+          row(t("子调用覆盖", "Child coverage"), ms(s.child_union_ms)) +
+          row(t("重叠多计", "Double-counted"), ms(s.repeated_ms)) +
+          row(t("父级调用", "Parent"), root ? "—" : link(s.parent)) +
+          "<p>" +
+          desc +
+          "</p>" +
+          button(
+            t("模拟这一步提速", "Simulate a speedup") + "　→",
+            'data-tab="4"',
+            "primary",
+          ) +
+          "</aside>"
+        );
+      }
+      function overview() {
+        return (
+          metrics() + '<div class="grid">' + waterfall() + details() + "</div>"
+        );
+      }
+      function tokens() {
+        const fields = ["inputTokens", "outputTokens"],
+          items = S.map((s, i) => [s, i]).filter(
+            ([s]) => s.inputTokens != null || s.outputTokens != null,
+          );
+        const cost = (a, b) =>
+          valid() && rates.every((x) => x != null) && a != null && b != null
+            ? "$" + fmt((a * rates[0] + b * rates[1]) / 1e6, 8)
+            : "—";
+        return (
+          cards([
+            [
+              t("输入 Token", "Input tokens"),
+              fmt(T().inputTokens?.reported),
+              t("最内层记录", "Deepest reporters"),
+              "blue",
+            ],
+            [
+              t("输出 Token", "Output tokens"),
+              fmt(T().outputTokens?.reported),
+              t("最内层记录", "Deepest reporters"),
+              "purple",
+            ],
+            [
+              t("逐层直接相加", "Raw sum"),
+              Object.keys(T()).length ? fmt(total("raw")) : "—",
+              t("含父级计数", "Includes parent counters"),
+              "amber",
+            ],
+            [
+              t("去重后合计", "After overlap check"),
+              tok(),
+              R.ambiguous
+                ? t("有冲突，暂缓计价", "Conflicts · no pricing")
+                : t("仅已上报部分", "Reported usage only"),
+              "mint",
+            ],
+          ]) +
+          '<section class="box">' +
+          title(
+            t("可计量调用", "Metered calls"),
+            tag(t("按输入、输出分别去重", "Per-direction deduplication")),
+          ) +
+          table(
+            zh
+              ? ["调用", "输入", "输出", "合计", "估算 USD"]
+              : ["Span", "Input", "Output", "Total", "Est. USD"],
+            items.map(([s, i]) => [
+              link(i),
+              fmt(s.inputTokens),
+              fmt(s.outputTokens),
+              fmt((s.inputTokens || 0) + (s.outputTokens || 0)),
+              cost(s.inputTokens, s.outputTokens),
+            ]),
+          ) +
+          note(
+            t(
+              "同方向已有子调用计数时，排除父级。父子总数冲突时只列最内层计数，暂停费用估算。",
+              "Ancestors with reporting descendants are excluded. Conflicting totals prevent pricing.",
+            ),
+          ) +
+          "</section>" +
+          '<div class="twin sect"><section class="box pad"><h2>' +
+          t("费用试算", "Price scenario") +
+          '</h2><p class="hint">' +
+          t(
+            "每百万 Token 的美元单价。需确认模型、缓存及费率口径一致。",
+            "USD per million tokens. Check model, cache and rate consistency.",
+          ) +
+          '</p><div class="end sect">' +
+          fields
+            .map(
+              (f, i) =>
+                "<label>" +
+                (i
+                  ? t("输出单价", "Output rate")
+                  : t("输入单价", "Input rate")) +
+                '<input type="number" min="0" step="any" id="rate' +
+                i +
+                '" value="' +
+                (rates[i] ?? "") +
+                '" placeholder="USD"></label>',
+            )
+            .join("") +
+          "</div>" +
+          button(
+            t("按输入单价计算", "Apply rates"),
+            'id="price" ' + (!valid() ? "disabled" : ""),
+            "primary",
+          ) +
+          row(
+            t("当前已记录用量估算", "Estimated reported cost"),
+            cost(T().inputTokens?.reported, T().outputTokens?.reported),
+          ) +
+          '<p class="hint">' +
+          t(
+            "缺少费率或完整方向时显示空值。试算不改变原始数据。",
+            "Missing rates or usage show a dash. This is a scenario, not an invoice.",
+          ) +
+          '</p></section><section class="box pad"><h2>' +
+          t("排除的父级计数", "Excluded ancestors") +
+          "</h2>" +
+          (R.issues
+            .filter((z) => ["rollup", "counter_conflict"].includes(z.code))
+            .map((z) =>
+              row(
+                link(z.row),
+                z.code === "rollup"
+                  ? t("汇总一致", "Rollup")
+                  : t("总量冲突", "Conflict"),
+              ),
+            )
+            .join("") ||
+            '<p class="hint">' +
+              t("未发现父子重复计数。", "No nested counters found.") +
+              "</p>") +
+          "</section></div>"
+        );
+      }
+      const descriptions = () => ({
+        error: [
+          t("失败", "Error"),
+          t(
+            "核对下游是否恢复，不能单独判断任务失败。",
+            "Check for recovery. A failed call alone does not determine the outcome.",
+          ),
+        ],
+        retry: [
+          t("显式重试", "Retry"),
+          t(
+            "有 retryOf 引用。检查重试后的执行状态。",
+            "Linked via retryOf. Check recovery status.",
+          ),
+        ],
+        repeat: [
+          t("重复候选", "Same name"),
+          t(
+            "同一父级下操作同名，可能是分片或不同输入。",
+            "Same parent and name. Could be different inputs or shards.",
+          ),
+        ],
+        clip: [
+          t("时钟越界", "Clipped"),
+          t(
+            "子调用越过父级边界。覆盖取交集，模拟已禁用。",
+            "Child interval clipped. Simulation disabled.",
+          ),
+        ],
+        counter_conflict: [
+          t("计数冲突", "Conflict"),
+          t(
+            "父级计数与子级合计不同。",
+            "Parent and descendant counters disagree.",
+          ),
+        ],
+        rollup: [
+          t("汇总去重", "Rollup"),
+          t("已排除父级重复计数。", "Parent counter excluded."),
+        ],
+      });
+      function checks() {
+        const desc = descriptions();
+        let gaps = S.flatMap((s, i) => s.gaps.map(([a, b]) => [i, a, b])).sort(
+          (a, b) => b[2] - b[1] - (a[2] - a[1]),
+        );
+        return (
+          '<section class="box">' +
+          title(
+            t("诊断记录", "Diagnostic checks"),
+            tag(R.issues.length + " " + t("项", "checks")),
+          ) +
+          table(
+            zh
+              ? ["调用", "标记", "关联记录", "说明"]
+              : ["Span", "Finding", "Related", "Explanation"],
+            R.issues.map((x) => [
+              link(x.row),
+              tag(
+                desc[x.code][0],
+                ["rollup", "retry"].includes(x.code) ? "" : "warn",
+              ),
+              x.related == null ? "—" : link(x.related),
+              desc[x.code][1],
+            ]),
+          ) +
+          note(
+            t(
+              "同名调用仅作为核对线索。没有明确引用时不计为重试。",
+              "Repeats need evidence. Only explicit links count as retries.",
+            ),
+          ) +
+          "</section>" +
+          '<section class="box sect">' +
+          title(t("未被子调用覆盖的时段", "Gaps in child coverage")) +
+          table(
+            zh
+              ? ["父级", "开始", "结束", "时长"]
+              : ["Parent", "Start", "End", "Duration"],
+            gaps
+              .slice(0, 30)
+              .map(([i, a, b]) => [link(i), ms(a), ms(b), ms(b - a)]),
+          ) +
+          note(
+            t(
+              "最多显示 30 段。可能是计算、排队或埋点缺失。嵌套时段不能直接相加。",
+              "Longest 30 only. Work, queuing or missing telemetry may explain gaps.",
+            ),
+          ) +
+          "</section>" +
+          (R.warnings.length ? msg(R.warnings.map(esc).join("<br>")) : "")
+        );
+      }
+      function compare() {
+        const groups = D.groups,
+          all = groups.flatMap((g) => g.runs);
+        const max = Math.max(
+          1,
+          ...groups.map((g) => g.stats.p95 ?? g.stats.p50),
+        );
+        const graph = (gs) =>
+          '<section class="box pad"><h2>' +
+          esc(gs[0].label.split(" · ")[0]) +
+          '</h2><div class="legend hint">' +
+          legend("#8aadff", "P50") +
+          legend("#ae91ff", "P95") +
+          "</div>" +
+          gs
+            .map((g) =>
+              [g.stats.p50, g.stats.p95]
+                .map(
+                  (v, j) =>
+                    '<div class="barline"><span>' +
+                    esc(g.label.split(" · ").pop()) +
+                    " · " +
+                    (j ? "P95" : "P50") +
+                    '</span><div class="dash"><i style="background:' +
+                    (j ? "#ae91ff" : "#8aadff") +
+                    ";width:" +
+                    (100 * (v || 0)) / max +
+                    '%"></i></div><strong>' +
+                    sec(v) +
+                    "</strong></div>",
+                )
+                .join(""),
+            )
+            .join("") +
+          "</section>";
+        return (
+          (D.public
+            ? msg(
+                "<b>AgentTrace　·　1,400 " +
+                  t("条实测记录", "measured runs") +
+                  "</b>　" +
+                  t(
+                    "本页使用另一组公开数据。按任务 ID 和提示词配对。各模型运行环境可能不同，工具非零退出不等于任务失败。",
+                    "Separate public cohorts paired by task ID and prompt. Environments can differ. A nonzero tool exit does not mean task failure.",
+                  ),
+              )
+            : "") +
+          '<div class="twin">' +
+          (D.public
+            ? graph(groups.slice(0, 2)) + graph(groups.slice(2))
+            : graph(groups) +
+              '<section class="box pad"><h2>' +
+              t("样本范围", "Sample scope") +
+              "</h2>" +
+              row(t("运行数", "Runs"), all.length) +
+              row(
+                t("有任务结果", "Labeled outcomes"),
+                all.filter((x) => x.success != null).length,
+              ) +
+              row(t("当前明细为运行序号", "Detailed run"), D.run) +
+              '<p class="hint">' +
+              t(
+                "明细展示当前组耗时最长的一次。比较前请确认任务、采样和埋点一致。",
+                "Detail shows the slowest current run. Match task, sampling and instrumentation first.",
+              ) +
+              "</p></section>") +
+          "</div>" +
+          '<section class="box sect">' +
+          title(
+            t("分组表现", "Cohorts"),
+            tag(t("延迟按全部运行计算", "Latency includes all runs")),
+          ) +
+          table(
+            zh
+              ? [
+                  "组别",
+                  "样本数",
+                  "P50",
+                  "P95",
+                  "成功率",
+                  "结果标注",
+                  "含异常调用",
+                  "平均输出 Token",
+                  "用量样本",
+                  "平均 USD",
+                  "计价样本",
+                ]
+              : [
+                  "Cohort",
+                  "N",
+                  "P50",
+                  "P95",
+                  "Success",
+                  "Labeled",
+                  "With errors",
+                  "Mean output",
+                  "Metered",
+                  "Mean USD",
+                  "Priced",
+                ],
+            groups.map(({ label, stats: s }) => [
+              esc(label),
+              s.n,
+              ms(s.p50),
+              ms(s.p95),
+              s.success == null ? "—" : frac(s.success, 1),
+              s.labeled,
+              s.error_runs,
+              fmt(s.avg_output, 1),
+              s.metered,
+              fmt(s.avg_usd, 8),
+              s.priced,
+            ]),
+          ) +
+          note(
+            t(
+              "P50 / P95 采用最近秩，少于 20 次不展示 P95。均值仅计算有记录的样本，未标注的任务结果留空。",
+              "Nearest rank. P95 requires 20 runs. Means use available records. Unscored outcomes remain blank.",
+            ),
+          ) +
+          "</section>" +
+          (D.self_deltas
+            ? '<section class="box">' +
+              title(
+                t("同名操作自身耗时", "Self time by name"),
+                tag("Δ " + ms(D.delta_ms)),
+              ) +
+              table(
+                zh
+                  ? ["操作", "基线", "当前", "变化"]
+                  : ["Operation", "Before", "Now", "Delta"],
+                D.self_deltas.map((x) => [esc(x[0]), ...x.slice(1).map(ms)]),
+              ) +
+              note(
+                t(
+                  "覆盖范围改变也会改变自身耗时。",
+                  "Changes in instrumentation can shift self times.",
+                ),
+              ) +
+              "</section>"
+            : "") +
+          '<section class="box sect">' +
+          title(t("耗时最长的 20 次运行", "20 longest runs")) +
+          table(
+            zh
+              ? ["组别", "任务或序号", "耗时", "异常次数", "输入", "输出"]
+              : [
+                  "Group",
+                  "Task / run",
+                  "Wall time",
+                  "Errors",
+                  "Input",
+                  "Output",
+                ],
+            groups
+              .flatMap((g) => g.runs.map((x) => ({ ...x, g: g.label })))
+              .sort((a, b) => b.ms - a.ms)
+              .slice(0, 20)
+              .map((x) => [
+                esc(x.g),
+                x.run,
+                ms(x.ms),
+                x.errors,
+                fmt(x.input),
+                fmt(x.output),
+              ]),
+          ) +
+          "</section>"
+        );
+      }
+      // A contraction propagates through each join. Unlinked siblings keep their original starts.
+      // In linked mode, preserve the measured lag after the latest declared predecessor.
+      function solve() {
+        let k = active,
+          cut = (S[k].ms * pct) / 100,
+          joins = [];
+        while (k != null) {
+          const p = S[k].parent,
+            peers = kids(p ?? base),
+            newEnd = new Map();
+          const finish = (i) => S[i].offset + S[i].ms;
+          let old = -Infinity,
+            now = -Infinity;
+          for (const i of peers) {
+            let shift = 0;
+            if (mode === "links" && S[i].deps.length) {
+              let a = -Infinity,
+                b = -Infinity;
+              for (const d of S[i].deps) {
+                a = Math.max(a, finish(d));
+                b = Math.max(b, newEnd.get(d));
+              }
+              shift = a - b;
+            }
+            const v = finish(i) - shift - (i === k ? cut : 0);
+            newEnd.set(i, v);
+            old = Math.max(old, finish(i));
+            now = Math.max(now, v);
+          }
+          cut = Math.max(0, old - now);
+          joins.push([p, cut]);
+          k = p;
+        }
+        return { cut: Math.min(cut, R.wall_ms), joins };
+      }
+      function sim() {
+        if (issueCounts("clip"))
+          return msg(
+            t(
+              "时间边界冲突，修正后再模拟。",
+              "Correct clipped spans before simulation.",
+            ),
+          );
+        let { cut, joins } = solve(),
+          s = S[active],
+          after = R.wall_ms - cut;
+        const linkMode = R.chains.length || S.some((s) => s.deps.length);
+        const chart = (label, n, c) =>
+          '<div class="barline"><span>' +
+          label +
+          '</span><div class="dash"><i style="width:' +
+          (100 * n) / (R.wall_ms || 1) +
+          "%;background:" +
+          c +
+          '"></i></div><strong>' +
+          ms(n) +
+          "</strong></div>";
+        return (
+          '<div class="twin"><section class="box pad">' +
+          line(
+            t("缩短一次调用", "Shorten one span"),
+            tag(t("假设推演", "Scenario"), "warn"),
+          ) +
+          '<select class="sect" id="operation" aria-label="Span" style="width:100%">' +
+          S.map((s, i) => opt(i, label(i), i === active)).join("") +
+          "</select>" +
+          line(
+            t("缩短比例", "Reduction"),
+            '<b class="purple" id="pct">' + pct + "%</b>",
+          ) +
+          '<input aria-label="Speedup" id="speed" type="range" min="0" max="90" step="5" value="' +
+          pct +
+          '"><div class="row muted"><span>0%</span><span>90%</span></div><div class="seg sect">' +
+          button(
+            t("固定启动时间", "Fixed starts"),
+            'data-mode="fixed"',
+            mode === "fixed" ? "on" : "",
+          ) +
+          button(
+            t("沿依赖提前", "Follow links"),
+            'data-mode="links" ' + (linkMode ? "" : "disabled"),
+            mode === "links" ? "on" : "",
+          ) +
+          '</div><p class="hint">' +
+          (linkMode
+            ? t(
+                "仅显式 dependsOn 参与依赖推演。",
+                "Only declared dependencies can shift starts.",
+              )
+            : t(
+                "缺少显式依赖，只能试算其他分支启动时间不变的情况。",
+                "No dependency edges. Other starts stay fixed.",
+              )) +
+          "</p></section>" +
+          '<section class="box pad" id="result">' +
+          result() +
+          "</section></div>" +
+          '<section class="box sect pad">' +
+          line(t("关键路径与证据", "Critical path evidence")) +
+          (R.chains
+            .map(
+              (x) =>
+                '<div class="sect">' + x.path.map(link).join(" → ") + "</div>",
+            )
+            .join("") ||
+            msg(
+              t(
+                "没有足够证据确认关键路径。耗时最长或最晚结束，都不能单独证明依赖关系。",
+                "Critical path unknown. Duration and finish order alone cannot establish a dependency.",
+              ),
+            )) +
+          '<p class="hint">' +
+          t(
+            "只追踪每组中最晚完成分支的一条已声明前置链。模型假设父级等所有直接子调用结束，再执行固定尾段。所选调用整体缩短，不单独重放其子树。",
+            "Tracks one declared predecessor chain for the latest branch in each group. Each parent waits for its direct children and retains a fixed tail. The selected subtree shrinks as a unit.",
+          ) +
+          "</p></section>"
+        );
+        function result() {
+          return (
+            "<small>" +
+            t("预计用户少等", "Modeled saving") +
+            '</small><div class="sim">' +
+            ms(cut) +
+            " <small>" +
+            frac(cut, R.wall_ms) +
+            "</small></div>" +
+            chart(t("实测", "Recorded"), R.wall_ms, "#9c91ff") +
+            chart(t("假设", "Modeled"), after, "#54e0c3") +
+            row(t("调用本身缩短", "Local reduction"), ms((s.ms * pct) / 100)) +
+            row(
+              t("未传递到总耗时", "Absorbed at joins"),
+              ms(Math.max(0, (s.ms * pct) / 100 - cut)),
+            ) +
+            '<p class="hint">' +
+            t(
+              "推演结果需在输出质量相当的条件下复测。",
+              "Recheck at comparable output quality.",
+            ) +
+            "</p>"
+          );
+        }
+      }
+      function render() {
+        const names = zh
+          ? ["调用链", "Token 与费用", "异常诊断", "批量对比", "优化模拟"]
+          : [
+              "Waterfall",
+              "Usage & cost",
+              "Diagnostics",
+              "Compare",
+              "Simulator",
+            ];
+        document.title = D.title + " · Agent Trace";
+        document.documentElement.lang = zh ? "zh-CN" : "en";
+        $("tabs").innerHTML = names
+          .map((name, i) =>
+            button(name, 'data-tab="' + i + '"', tab === i ? "on" : ""),
+          )
+          .join("");
+        $("lang").textContent = zh ? "EN" : "中文";
+        $("export").textContent =
+          tab === 3
+            ? t("↓ 导出对比", "↓ Compare CSV")
+            : t("↓ 导出调用", "↓ Spans CSV");
+        const comparePublic = D.public && tab === 3;
+        const caption = comparePublic
+          ? "Qwen3"
+          : D.public
+            ? t("天气查询", "Weather agent")
+            : esc(D.title);
+        $("title").innerHTML =
+          "<div><h1>" +
+          caption +
+          " · " +
+          names[tab] +
+          '</h1><p class="hint">' +
+          (comparePublic
+            ? "AgentTrace　 /　 MBPP + NL2Bash　 /　 Qwen3"
+            : D.public
+              ? "SMOLTRACE　 /　 GPT-5.4 nano　 /　 2026-04-24"
+              : '<span class="mono">' +
+                esc(D.source) +
+                "</span>　 /　 " +
+                t("当前组第 ", "Current run ") +
+                D.run) +
+          "</p></div>" +
+          '<div class="tools">' +
+          (D.public
+            ? '<span class="pill">' +
+              t("公开实测", "Public benchmark") +
+              "</span>"
+            : tag(
+                R.success == null
+                  ? t("任务结果未知", "Outcome unknown")
+                  : R.success
+                    ? t("任务成功", "Succeeded")
+                    : t("任务失败", "Failed"),
+              )) +
+          (D.alternate && !comparePublic
+            ? '<select aria-label="Trace" id="trace">' +
+              [D, D.alternate]
+                .map((r, i) =>
+                  opt(
+                    i,
+                    "Trace 0" + (i + 1) + "　·　" + ms(r.wall_ms),
+                    i === which,
+                  ),
+                )
+                .join("") +
+              "</select>"
+            : "") +
+          "</div>";
+        $("view").innerHTML = [overview, tokens, checks, compare, sim][tab]();
+        $("footer").innerHTML =
+          "<span>Agent Trace　/　" +
+          t("离线报告", "Offline report") +
+          "</span><span>" +
+          (D.public
+            ? comparePublic
+              ? "AgentTrace · 700 " + t("组任务配对", "task pairs")
+              : t(
+                  "执行状态不代表回答正确。批量对比使用独立数据集。",
+                  "Execution status is not answer quality. Compare uses a separate dataset.",
+                )
+            : t(
+                "检查时间戳、名称与用量后再分享。",
+                "Review names, timings and usage before sharing.",
+              )) +
+          "</span>";
+      }
+      function download() {
+        const data =
+          tab === 3
+            ? D.groups.map((g) => ({ group: g.label, ...g.stats }))
+            : S.map((s, i) => ({
+                row: i,
+                name: s.name,
+                parent: s.parent,
+                offset: s.offset,
+                ms: s.ms,
+                self_ms: s.self_ms,
+                status: s.status,
+                retry: s.retry,
+                input: s.inputTokens,
+                output: s.outputTokens,
+              }));
+        function field(v) {
+          let s = String(v ?? "");
+          if (typeof v === "string" && /^[\s]*[=+@-]/.test(s)) s = "'" + s;
+          return '"' + s.replaceAll('"', '""') + '"';
+        }
+        const csv = [Object.keys(data[0]), ...data.map((x) => Object.values(x))]
+          .map((r) => r.map(field).join(","))
+          .join("\r\n");
+        let a = document.createElement("a");
+        a.href = URL.createObjectURL(
+          new Blob(["\ufeff" + csv], { type: "text/csv" }),
+        );
+        a.download =
+          "agent-trace-" + (tab === 3 ? "comparison" : "spans") + ".csv";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      }
+      document.onclick = (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        const d = b.dataset;
+        let y = document.querySelector(".water")?.scrollTop;
+        if (b.id === "lang") zh = !zh;
+        else if (b.id === "export") return download();
+        else if (b.id === "price") {
+          let inputs = [$("rate0"), $("rate1")];
+          if (!inputs.every((i) => i.reportValidity())) return;
+          rates = inputs.map((i) => (i.value === "" ? null : Number(i.value)));
+        } else if (d.tab != null) {
+          tab = +d.tab;
+          scrollTo(0, 0);
+        } else if (d.level != null) {
+          level = +d.level;
+          y = 0;
+        } else if (d.mode) mode = d.mode;
+        else if (d.row != null) active = +d.row;
+        else if (d.jump != null) {
+          active = +d.jump;
+          level = 0;
+          tab = 0;
+          scrollTo(0, 0);
+        } else return;
+        render();
+        if (y && document.querySelector(".water"))
+          document.querySelector(".water").scrollTop = y;
+        if (d.row != null && innerWidth < 1000)
+          document
+            .querySelector(".detail")
+            .scrollIntoView({ block: "nearest" });
+        if (d.jump != null)
+          document
+            .querySelector(".track.active")
+            ?.scrollIntoView({ block: "nearest" });
+      };
+      document.onchange = (e) => {
+        if (e.target.id === "trace") {
+          select(+e.target.value);
+          mode = "fixed";
+          level = 0;
+        } else if (e.target.id === "operation") active = +e.target.value;
+        else return;
+        render();
+      };
+      document.oninput = (e) => {
+        if (e.target.id === "speed") {
+          pct = +e.target.value;
+          $("pct").textContent = pct + "%";
+          const div = document.createElement("div");
+          div.innerHTML = sim();
+          $("result").innerHTML = div.querySelector("#result").innerHTML;
+        }
+      };
+      render();
+    </script>
+  </body>
+</html>

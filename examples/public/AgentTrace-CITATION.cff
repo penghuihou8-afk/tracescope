@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+title: "AgentTrace: Tool-Using Model Telemetry Dataset"
+message: "If you use AgentTrace, please cite the dataset and code repository. A paper citation will be added after publication."
+type: dataset
+authors:
+  - family-names: Paharskyi
+    given-names: Oleksii
+  - family-names: Haina
+    given-names: Heorhii
+year: 2026
+license: Apache-2.0
+repository-code: "https://github.com/pagarsky/agent-trace"
+url: "https://huggingface.co/datasets/pagarsky/agent-trace"

@@ -1,7 +1,7 @@
 # Changes
 
-## 0.2.0 · Standalone edition
+## Unreleased
 
-- Split TraceScope into an independent skill with a field guide and prompt-only path.
-- Added a self-contained browser lab. Load a normalized span array. Filter by depth or errors. The full parent timing stays fixed while you filter.
-- Added deterministic fixtures and a test suite. Follow explicit retries and sum reported token counters. Flat pricing is optional.
+- Introduced Agent Trace with a bilingual waterfall, token audit, diagnostics, batch comparison and interactive speedup estimates.
+- Added folder comparisons, explicit dependencies, linked retries, counter checks and CSV evidence.
+- Added reproducible public benchmark examples and a separate synthetic scheduling exercise.

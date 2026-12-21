@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Standalone local analyzer. Run with --demo to see a synthetic example."""
+"""Analyze one trace or compare two folders of runs. No network access."""
 
 import argparse
 import csv
-import html
-import json
 import math
+from statistics import mean
+import json
 from collections import Counter, defaultdict
 from io import StringIO
 from pathlib import Path
@@ -35,49 +35,6 @@ def number(value):
     return n
 
 
-def esc(value):
-    return html.escape(str(value), quote=True)
-
-
-def table(title, headers, rows):
-    cells = "".join("<th>" + esc(x) + "</th>" for x in headers)
-    data = "".join(
-        "<tr>" + "".join("<td>" + esc(x) + "</td>" for x in row) + "</tr>"
-        for row in rows
-    )
-    return f'<h2>{esc(title)}</h2><div class="grid"><table><thead><tr>{cells}</tr></thead><tbody>{data}</tbody></table></div>'
-
-
-def plot(label, start, length, kind=""):
-    return f'<div class="row"><span>{esc(label)}</span><div class="track"><i class="{kind}" style="margin-left:{start:.4f}%;width:{length:.4f}%"></i></div></div>'
-
-
-def report(title, demo, metrics, caption, content):
-    cards = "".join(
-        f"<div>{esc(k)}<strong>{esc(v)}</strong></div>" for k, v in metrics.items()
-    )
-    status = "SYNTHETIC EXAMPLE" if demo else "LOCAL ANALYSIS"
-    return f"""<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
-<title>{esc(title)}</title><style>
-*{{box-sizing:border-box}}body{{margin:0;background:#f4f6f8;color:#142832;font:15px/1.6 system-ui,sans-serif}}
-main{{max-width:1050px;margin:auto;padding:5vw 4vw}}header{{color:#077363;font:600 12px monospace;letter-spacing:.09em}}
-h1{{font-size:clamp(30px,5vw,48px);letter-spacing:-.05em;margin:10px 0 24px;line-height:1.1}}
-h2{{font-size:19px;letter-spacing:-.03em;margin:30px 0 10px}}section{{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}}
-section div,.grid,article{{background:white;border:1px solid #dce4e6;border-radius:12px}}section div{{padding:16px;font-size:13px;color:#526870}}
-strong{{display:block;font:600 25px/1.6 ui-monospace,monospace;color:#142832}}p{{color:#47616f;max-width:80ch}}
-.grid{{overflow:auto;max-height:520px}}table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}
-td,th{{text-align:left;padding:11px 14px;border-bottom:1px solid #e9eef1;vertical-align:top;overflow-wrap:anywhere;min-width:75px}}
-th{{position:sticky;top:0;background:#e7f0ef;font-size:12px;color:#33585c}}tr:hover{{background:#f1fbfa}}
-article{{padding:16px}}.row{{display:grid;grid-template-columns:30% 1fr;gap:12px;align-items:center;font:13px/1.65 monospace;margin:7px 0;overflow-wrap:anywhere}}
-.track{{background:#edf1f4;border-radius:3px}}i{{background:#3057bd;display:block;border-radius:3px;height:13px}}i.bad{{background:#df7042}}i.alt{{background:#526ac7}}
-summary{{cursor:pointer;color:#026959;font-weight:600}}details{{margin:14px 0}}footer{{margin-top:32px;color:#607982;font-size:12px}}
-@media print{{.grid{{max-height:none;overflow:visible}}tr{{break-inside:avoid}}}}
-</style><main><header>TRACESCOPE &nbsp; / &nbsp; {status}</header><h1>{esc(title)}</h1>
-<section>{cards}</section><p>{esc(caption)}</p>{content}<footer>Generated locally · Review names and file paths before sharing.</footer></main></html>"""
-
-
 def configure(p):
     p.add_argument(
         "--rates",
@@ -105,120 +62,291 @@ def sample():
     ]
 
 
+FAILED = {"failed", "error", "failure", "timeout", "cancelled", "canceled"}
+OK = {"ok", "success", "succeeded", "completed"}
+
+
 def normalize(data):
     if isinstance(data, dict) and "resourceSpans" in data:
-        spans, traces = [], set()
-        for resource in data["resourceSpans"]:
-            for scope in resource["scopeSpans"]:
-                for x in scope["spans"]:
-                    traces.add(x["traceId"])
-                    error = x.get("status", {}).get("code") in (
-                        2,
-                        "2",
-                        "STATUS_CODE_ERROR",
-                    )
-                    spans.append(
-                        dict(
-                            id=x["spanId"],
-                            parentId=x.get("parentSpanId"),
-                            name=x["name"],
-                            startMs=int(x["startTimeUnixNano"]) / 1e6,
-                            endMs=int(x["endTimeUnixNano"]) / 1e6,
-                            status="error" if error else "other",
-                        )
-                    )
-        check(len(traces) == 1, "Export a single trace at a time")
-        return spans
+        raw = [
+            x
+            for resource in data["resourceSpans"]
+            for scope in resource["scopeSpans"]
+            for x in scope["spans"]
+        ]
+        check(len({x["traceId"] for x in raw}) == 1, "Export one OTLP trace per file")
+        origin = min(int(x["startTimeUnixNano"]) for x in raw)
+        out = []
+        for x in raw:
+            code = str(x.get("status", {}).get("code"))
+            status = (
+                "error"
+                if code in ("2", "STATUS_CODE_ERROR")
+                else "ok"
+                if code in ("1", "STATUS_CODE_OK")
+                else "unknown"
+            )
+            item = dict(
+                id=x["spanId"],
+                parentId=x.get("parentSpanId"),
+                name=x["name"],
+                startMs=(int(x["startTimeUnixNano"]) - origin) / 1e6,
+                endMs=(int(x["endTimeUnixNano"]) - origin) / 1e6,
+                status=status,
+            )
+            for a in x.get("attributes", []):
+                k = {
+                    "gen_ai.usage.input_tokens": "inputTokens",
+                    "gen_ai.usage.output_tokens": "outputTokens",
+                }.get(a["key"])
+                if k and "intValue" in a["value"]:
+                    item[k] = int(a["value"]["intValue"])
+            out.append(item)
+        return out
     return data.get("spans") if isinstance(data, dict) else data
 
 
+def intervals(start, end, children):
+    cursor = start
+    gaps = []
+    total = 0
+    for a, b in sorted(children):
+        a, b = max(start, a), min(end, b)
+        if a >= b:
+            continue
+        if a > cursor:
+            gaps.append([cursor, a])
+        cursor = max(cursor, b)
+        total += b - a
+    if cursor < end:
+        gaps.append([cursor, end])
+    own = sum(b - a for a, b in gaps)
+    return own, total - (end - start - own), gaps
+
+
 def analyze(data, labels=None):
-    spans = normalize(data)
-    check(isinstance(spans, list) and spans, "Expected nonempty spans array")
-    children, index = defaultdict(list), {}
-    for i, x in enumerate(spans):
-        check(isinstance(x, dict), f"Invalid span {i}")
-        key, parent = x.get("id"), x.get("parentId")
+    raw = normalize(data)
+    check(isinstance(raw, list) and 0 < len(raw) <= 20000, "Expected 1–20000 spans")
+    check(
+        len({x.get("traceId") for x in raw if isinstance(x, dict) and x.get("traceId")})
+        <= 1,
+        "One trace per file",
+    )
+    ids = {}
+    children = defaultdict(list)
+    warnings = []
+    issues = []
+    for i, x in enumerate(raw):
+        check(isinstance(x, dict), "Expected span object")
+        key = x.get("id")
         check(
-            isinstance(key, str) and key and key not in index,
-            f"Missing or duplicate ID at {i}",
+            isinstance(key, str) and key.strip() and key not in ids,
+            "Missing or duplicate ID",
         )
+        parent = x.get("parentId")
         if parent == "":
             parent = None
-        check(parent is None or isinstance(parent, str), "Expected string parent ID")
-        start, end = number(x.get("startMs")), number(x.get("endMs"))
-        check(start <= end, f"Negative duration at {i}")
-        name = str(x.get("name") or key)
+        check(parent is None or isinstance(parent, str), "Expected parent ID")
+        start, end = number(x["startMs"]), number(x["endMs"])
+        check(start <= end, "Negative duration")
+        name = x.get("name") or key
+        check(isinstance(name, str) and len(name) <= 512, "Invalid operation name")
         if labels is not None:
             name = labels.setdefault(name, f"op-{len(labels) + 1}")
-        index[key] = (name, start, end, str(x.get("status", "unknown")).lower())
-        children[parent].append(key)
-    check(all(k is None or k in index for k in children), "Missing parent span")
-    origin = min(v[1] for v in index.values())
-    duration = max(v[2] for v in index.values()) - origin
-    stack, rows, warnings = [], [], []
-
-    def push(k, depth):
-        stack.extend(
-            (child, depth)
-            for child in sorted(children[k], key=lambda c: index[c][1], reverse=True)
+        state = str(x.get("status", "unknown")).lower()
+        state = "error" if state in FAILED else "ok" if state in OK else "unknown"
+        kind = x.get("kind")
+        if kind not in ("model", "tool", "agent", "step", "other"):
+            n = name.lower()
+            kind = (
+                "model"
+                if "model" in n or "completion" in n
+                else "tool"
+                if "tool" in n
+                else "other"
+            )
+        deps = x.get("dependsOn", [])
+        check(
+            isinstance(deps, list) and all(isinstance(k, str) for k in deps),
+            "dependsOn must be a list of sibling IDs",
         )
+        ids[key] = dict(
+            parent=parent,
+            name=name,
+            start=start,
+            end=end,
+            status=state,
+            kind=kind,
+            deps=deps,
+            retry=x.get("retryOf"),
+        )
+        for field in ("inputTokens", "outputTokens"):
+            if x.get(field) is not None:
+                check(type(x[field]) is int and x[field] >= 0, "Invalid token counter")
+                ids[key][field] = x[field]
+        children[parent].append(key)
+    check(all(k is None or k in ids for k in children), "Missing parent span")
+    origin = min(x["start"] for x in ids.values())
+    stop = max(x["end"] for x in ids.values())
+    check(math.isfinite(stop - origin), "Invalid clock range")
+    order = []
+    stack = [
+        (k, 0) for k in reversed(sorted(children[None], key=lambda k: ids[k]["start"]))
+    ]
+    while stack:
+        k, dep = stack.pop()
+        order.append((k, dep))
+        stack.extend(
+            (c, dep + 1)
+            for c in reversed(sorted(children[k], key=lambda c: ids[c]["start"]))
+        )
+    check(len(order) == len(ids), "Cycle in parent references")
+    pos = {k: i for i, (k, _) in enumerate(order)}
+    rows = []
 
-    push(None, 0)
+    def flag(i, code, related=None):
+        issues.append(dict(row=i, code=code, related=related))
+
     if len(children[None]) > 1:
         warnings.append("Multiple roots. Wall time includes gaps.")
-    while stack:
-        key, depth = stack.pop()
-        name, start, end, status = index[key]
-        spans_here = sorted((index[c][1], index[c][2]) for c in children[key])
-        cursor, covered, summed = start, 0, 0
-        for s, e in spans_here:
-            if s < start or e > end:
-                warnings.append(
-                    f"{name} has a child outside its interval. Coverage clipped."
-                )
-            s, e = max(s, start), min(e, end)
-            if e > s:
-                summed += e - s
-                covered += max(0, e - max(cursor, s))
-                cursor = max(cursor, e)
-        rows.append(
-            dict(
-                name=name,
-                depth=depth,
-                offset=round(start - origin, 4),
-                ms=round(end - start, 4),
-                self_ms=round(max(0, end - start - covered), 4),
-                child_union_ms=round(covered, 4),
-                repeated_ms=round(summed - covered, 4),
-                status=status,
+    seen = {}
+    for i, (key, depth) in enumerate(order):
+        rawrow = ids[key]
+        start, end = rawrow["start"], rawrow["end"]
+        peers = rawrow["deps"]
+        check(len(set(peers)) == len(peers), "Duplicate dependency")
+        for d in peers:
+            check(
+                d in ids
+                and d != key
+                and ids[d]["parent"] == rawrow["parent"]
+                and ids[d]["end"] <= start
+                and ids[d]["start"] < start,
+                "Dependency must reference an earlier completed sibling",
             )
+        spans = [(ids[c]["start"], ids[c]["end"]) for c in children[key]]
+        if any(a < start or b > end for a, b in spans):
+            flag(i, "clip")
+            warnings.append(
+                "Child outside parent. Coverage clipped. Simulation disabled."
+            )
+        own, repeat, gaps = intervals(start, end, spans)
+        row = dict(
+            name=rawrow["name"],
+            status=rawrow["status"],
+            kind=rawrow["kind"],
+            depth=depth,
+            parent=pos.get(rawrow["parent"]),
+            offset=round(start - origin, 6),
+            ms=round(end - start, 6),
+            self_ms=round(own, 6),
+            child_union_ms=round(end - start - own, 6),
+            repeated_ms=round(max(0, repeat), 6),
+            gaps=[
+                [round(a - origin, 6), round(b - origin, 6)] for a, b in gaps if spans
+            ],
+            deps=[pos[d] for d in peers],
+            retry=None,
         )
-        push(key, depth + 1)
-    check(len(rows) == len(index), "Cycle in parent references")
-    token_keys = ["inputTokens", "outputTokens"]
+        retry = rawrow["retry"]
+        if retry is not None:
+            check(
+                retry in ids
+                and retry != key
+                and ids[retry]["end"] <= start
+                and ids[retry]["start"] < start,
+                "Retry must reference an earlier completed call",
+            )
+            row["retry"] = pos[retry]
+            flag(i, "retry", pos[retry])
+        if rawrow["status"] == "error":
+            flag(i, "error")
+        group = (row["parent"], row["name"])
+        if group in seen and retry is None:
+            flag(i, "repeat", seen[group])
+        seen[group] = i
+        rows.append(row)
+    # Count only deepest reporters per direction. Exact rollups are observable.
+    # An unequal parent counter cannot be safely classified as disjoint.
     token_totals = {}
-    for key in token_keys:
-        given = [x[key] for x in spans if key in x]
-        check(
-            all(type(v) is int and v >= 0 for v in given),
-            "Token counts must be nonnegative integers",
+    uncertain = False
+    rollups = {}
+    for field in ("inputTokens", "outputTokens"):
+        subtotal = defaultdict(int)
+        has = set()
+        rawsum = count = ignored = 0
+        for key, _ in reversed(order):
+            i = pos[key]
+            value = ids[key].get(field)
+            nested = sum(subtotal[k] for k in children[key])
+            reported = any(k in has for k in children[key])
+            subtotal[key] = nested
+            if value is not None:
+                rawsum += value
+                if reported:
+                    ignored += 1
+                    conflict = value != nested
+                    uncertain |= conflict
+                    rollups[i] = conflict or rollups.get(i, False)
+                else:
+                    rows[i][field] = value
+                    subtotal[key] = value
+                    count += 1
+            if reported or value is not None:
+                has.add(key)
+        if count:
+            token_totals[field] = dict(
+                reported=sum(subtotal[k] for k in children[None]),
+                raw=rawsum,
+                spans=count,
+                ignored=ignored,
+            )
+    for i, conflict in rollups.items():
+        flag(i, "counter_conflict" if conflict else "rollup")
+    if len(token_totals) == 2 and any(
+        ("inputTokens" in row) != ("outputTokens" in row) for row in rows
+    ):
+        uncertain = True
+        warnings.append("Different input and output reporters. Pricing withheld.")
+    if any(rollups.values()):
+        warnings.append(
+            "Conflicting parent counters. Deepest reporters shown. Pricing withheld."
         )
-        if given:
-            token_totals[key] = {"reported": sum(given), "spans": len(given)}
-    retries = [x for x in spans if x.get("retryOf") is not None]
+    # Trace back the last finishing branch only through explicit dependency edges.
+    # Nested and adjacent spans alone do not assert causality.
+    for parent, keys in children.items():
+        if not keys:
+            continue
+        latest = max(ids[k]["end"] for k in keys)
+        for k in keys:
+            rows[pos[k]]["last"] = ids[k]["end"] == latest
+    chain = []
+    for p, keys in children.items():
+        if not keys:
+            continue
+        last = max(keys, key=lambda k: ids[k]["end"])
+        segment = [pos[last]]
+        while ids[last]["deps"]:
+            last = max(ids[last]["deps"], key=lambda k: ids[k]["end"])
+            segment.append(pos[last])
+        if len(segment) > 1:
+            chain.append(dict(parent=pos.get(p), path=segment[::-1]))
+    success = data.get("success") if isinstance(data, dict) else None
     check(
-        all(x["retryOf"] in index and x["retryOf"] != x["id"] for x in retries),
-        "Invalid retry reference",
+        success is None or isinstance(success, bool), "success must be boolean or null"
     )
     return dict(
         reported_tokens=token_totals,
-        explicit_retries=len(retries),
-        wall_ms=round(duration, 4),
-        summed_ms=round(sum(r["ms"] for r in rows), 4),
-        errors=sum(r["status"] in ("failed", "error", "failure") for r in rows),
+        ambiguous=uncertain,
+        success=success,
+        explicit_retries=sum(r["retry"] is not None for r in rows),
+        wall_ms=round(stop - origin, 6),
+        summed_ms=round(sum(r["ms"] for r in rows), 6),
+        errors=sum(r["status"] == "error" for r in rows),
         spans=rows,
-        warnings=warnings,
+        issues=issues,
+        chains=chain,
+        warnings=list(dict.fromkeys(warnings)),
     )
 
 
@@ -245,132 +373,218 @@ def totals(rows):
     return by_name
 
 
-def run(a):
+def price(result, rates):
+    if rates is None:
+        return
+    check(all(math.isfinite(x) and x >= 0 for x in rates), "Invalid rate")
+    check(
+        len(result["reported_tokens"]) == 2,
+        "Both token directions required for pricing",
+    )
+    if result["ambiguous"]:
+        return
+    result["rates"] = rates
+    result["reported_cost_usd"] = round(
+        sum(
+            result["reported_tokens"][f]["reported"] * rate
+            for f, rate in zip(["inputTokens", "outputTokens"], rates)
+        )
+        / 1e6,
+        10,
+    )
+    result["warnings"].append(
+        "Flat rate estimate on reported counters only. Check model, cache and counter coverage."
+    )
+
+
+def record(r):
+    t = r["reported_tokens"]
+    return dict(
+        ms=r["wall_ms"],
+        success=r["success"],
+        errors=r["errors"],
+        retries=r["explicit_retries"],
+        input=t.get("inputTokens", {}).get("reported"),
+        output=t.get("outputTokens", {}).get("reported"),
+        usd=r.get("reported_cost_usd"),
+    )
+
+
+def summary(rows):
+    def percentile(p):
+        return sorted(r["ms"] for r in rows)[math.ceil(len(rows) * p) - 1]
+
+    scores = [r["success"] for r in rows if r["success"] is not None]
+
+    def avg(k):
+        measured = [r[k] for r in rows if r[k] is not None]
+        return round(mean(measured), 10) if measured else None
+
+    return dict(
+        n=len(rows),
+        p50=percentile(0.5),
+        p95=percentile(0.95) if len(rows) >= 20 else None,
+        labeled=len(scores),
+        success=mean(scores) if scores else None,
+        error_runs=sum(r["errors"] > 0 for r in rows),
+        avg_usd=avg("usd"),
+        priced=sum(r["usd"] is not None for r in rows),
+        avg_output=avg("output"),
+        metered=sum(r["output"] is not None for r in rows),
+        avg_ms=avg("ms"),
+    )
+
+
+def batch(path, labels, rates, baseline=False):
+    paths = (
+        [path]
+        if not path or not Path(path).is_dir()
+        else sorted(
+            f
+            for f in Path(path).iterdir()
+            if f.is_file()
+            and f.suffix.lower() in [".csv", ".json", ".jsonl", ".ndjson"]
+        )
+    )
+    check(paths, "No traces in directory")
+    rows = []
+    # Show the slowest trace in the detailed view. A run number maps to sorted input order.
+    slow = None
+    for i, file in enumerate(paths, 1):
+        r = analyze(ingest(file) if file else sample(), labels)
+        if rates and (
+            (len(paths) == 1 and not baseline) or len(r["reported_tokens"]) == 2
+        ):
+            price(r, rates)
+        rows.append(dict(run=i, **record(r)))
+        if slow is None or r["wall_ms"] > slow["wall_ms"]:
+            slow = r
+            slow["run"] = i
+    return slow, rows
+
+
+def build(a):
     labels = {} if a.anonymous else None
-    result = analyze(sample() if a.demo else ingest(a.input), labels)
-    rows, wall = result["spans"], result["wall_ms"]
-    if a.rates:
-        check(all(math.isfinite(v) and v >= 0 for v in a.rates), "Invalid rates")
-        reported = result["reported_tokens"]
-        check(len(reported) == 2, "Both token counters are required to price usage")
-        result["reported_cost_usd"] = round(
-            sum(
-                r * reported[k]["reported"] / 1e6
-                for r, k in zip(a.rates, ["inputTokens", "outputTokens"])
-            ),
-            8,
-        )
-        result["warnings"].append(
-            "Cost uses reported counters at flat rates. Verify cache, missing values and parent duplicates."
-        )
+    r, rows = batch(a.input, labels, a.rates)
+    r.update(
+        title="Agent Trace" if a.anonymous else a.title,
+        lang=a.lang,
+        source="SYNTHETIC EXAMPLE" if a.demo else "Local trace",
+        groups=[],
+    )
     if a.before:
-        base = analyze(ingest(a.before), labels)
-        result["baseline_wall_ms"] = base["wall_ms"]
-        result["delta_ms"] = round(wall - base["wall_ms"], 4)
-        result["baseline_warnings"] = base["warnings"]
-        old, new = totals(base["spans"]), totals(rows)
-        result["self_deltas"] = [
-            (n, old[n], new[n], round(new[n] - old[n], 4))
-            for n in sorted(set(old) | set(new))
-        ]
-    body = "<h2>Timeline · milliseconds</h2><article>"
-    for r in rows[:300]:
-        kind = (
-            "bad"
-            if r["status"] in ("error", "failed", "failure")
-            else "alt"
-            if r["depth"] == 0
-            else ""
+        base, previous = batch(a.before, labels, a.rates, True)
+        r["groups"].append(
+            dict(label="Baseline", stats=summary(previous), runs=previous)
         )
-        body += plot(
-            "· " * min(8, r["depth"]) + r["name"] + "  " + str(r["ms"]),
-            100 * r["offset"] / (wall or 1),
-            100 * r["ms"] / (wall or 1),
-            kind,
-        )
-    body += "</article>"
-    if len(rows) > 300:
-        body += "<p>First 300 spans shown. Full ordered tree in JSON.</p>"
-    if result["warnings"]:
-        body += table("Caveats", ["Observation"], [[s] for s in result["warnings"]])
-    body += table(
-        "Largest self times",
-        ["Operation", "Total ms", "Self ms", "Child union", "Repeated ms", "Status"],
-        [
-            (
-                r["name"],
-                r["ms"],
-                r["self_ms"],
-                r["child_union_ms"],
-                r["repeated_ms"],
-                r["status"],
+        if len(rows) == len(previous) == 1:
+            old, new = totals(base["spans"]), totals(r["spans"])
+            r.update(
+                baseline_wall_ms=base["wall_ms"],
+                delta_ms=round(r["wall_ms"] - base["wall_ms"], 6),
+                baseline_warnings=base["warnings"],
+                self_deltas=[
+                    (k, old[k], new[k], round(new[k] - old[k], 6))
+                    for k in sorted(set(old) | set(new))
+                ],
             )
-            for r in sorted(rows, key=lambda r: -r["self_ms"])[:40]
-        ],
+    r["groups"].append(dict(label="Current", stats=summary(rows), runs=rows))
+    return r
+
+
+def report(r):
+    data = (
+        json.dumps(r, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        .replace("<", r"\u003c")
+        .replace(">", r"\u003e")
+        .replace("&", r"\u0026")
     )
-    metrics = {
-        "Wall ms": wall,
-        "Sum ms": result["summed_ms"],
-        "Spans": len(rows),
-        "Errors": result["errors"],
+    return (
+        (Path(__file__).resolve().parents[1] / "assets/report.html")
+        .read_text(encoding="utf-8")
+        .replace("__DATA__", data)
+    )
+
+
+def csv_text(fields, rows):
+    out = StringIO()
+    writer = csv.writer(out)
+    writer.writerow(fields)
+
+    def safe(v):
+        if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@")):
+            return "'" + v
+        return v
+
+    for row in rows:
+        writer.writerow([safe(row.get(f)) for f in fields])
+    return out.getvalue()
+
+
+def outputs(r):
+    return {
+        "report.html": report(r),
+        "metrics.json": json.dumps(r, ensure_ascii=False, allow_nan=False, indent=2)
+        + "\n",
+        "spans.csv": csv_text(
+            "row parent name kind status offset ms self_ms child_union_ms repeated_ms retry deps inputTokens outputTokens".split(),
+            (dict(row=i, **v) for i, v in enumerate(r["spans"])),
+        ),
+        "issues.csv": csv_text(["row", "code", "related"], r["issues"]),
+        "runs.csv": csv_text(
+            "group run ms success errors retries input output usd".split(),
+            (dict(group=g["label"], **row) for g in r["groups"] for row in g["runs"]),
+        ),
+        "comparison.csv": csv_text(
+            ["group", *r["groups"][0]["stats"]],
+            (dict(group=g["label"], **g["stats"]) for g in r["groups"]),
+        ),
     }
-    if result["reported_tokens"]:
-        body += table(
-            "Reported counters · verify parent rollups",
-            ["Metric", "Sum", "Reporting spans"],
-            [
-                (key, v["reported"], v["spans"])
-                for key, v in result["reported_tokens"].items()
-            ],
-        )
-    if a.before:
-        body += table(
-            "Self time by operation",
-            ["Name", "Previous", "Current", "Delta ms"],
-            result["self_deltas"],
-        )
-        metrics["Δ wall ms"] = result["delta_ms"]
-    if a.rates:
-        metrics["Reported USD"] = result["reported_cost_usd"]
-    return result, report(
-        "TraceScope",
-        a.demo,
-        metrics,
-        "Self time excludes the union of direct child intervals. It includes uninstrumented waits. Orange marks reported errors.",
-        body,
-    )
+
+
+def save(folder, r):
+    data = outputs(r)
+    dest = Path(folder)
+    dest.mkdir(parents=True, exist_ok=False)
+    for name, content in data.items():
+        with (dest / name).open("x", encoding="utf-8", newline="") as f:
+            f.write(content)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("input", nargs="?", help="Local input path")
-    p.add_argument("--demo", action="store_true", help="Use built-in synthetic data")
-    p.add_argument("--html", help="Create a new, offline HTML report")
-    p.add_argument(
-        "--json", help="Create a new JSON report instead of printing to stdout"
-    )
+    p.add_argument("input", nargs="?", help="One file or folder of traces")
+    p.add_argument("--demo", action="store_true")
+    p.add_argument("--html")
+    p.add_argument("--json")
+    p.add_argument("--lang", choices=["zh", "en"], default="en")
+    p.add_argument("--title", default="Agent run")
+    p.add_argument("--out", help="New directory for report, CSVs and JSON")
     configure(p)
     a = p.parse_args()
     try:
-        check(bool(a.input) != a.demo, "Supply either an input path or --demo")
-        result, page = run(a)
-        out = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+        check(bool(a.input) != a.demo, "Choose an input or --demo")
+        check(not a.out or not (a.html or a.json), "Choose --out or individual files")
+        r = build(a)
+        if a.out:
+            save(a.out, r)
+            return
+        data = json.dumps(r, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
         files = [
-            (Path(path), data) for path, data in [(a.html, page), (a.json, out)] if path
+            (Path(path), text)
+            for path, text in [(a.html, report(r) if a.html else None), (a.json, data)]
+            if path
         ]
         check(
-            len({path.resolve() for path, _ in files}) == len(files),
-            "Choose distinct output files",
+            len({path.resolve() for path, _ in files}) == len(files)
+            and all(path.parent.is_dir() and not path.exists() for path, _ in files),
+            "Provide fresh distinct paths",
         )
-        check(
-            all(path.parent.is_dir() and not path.exists() for path, _ in files),
-            "Output needs an existing folder and a new filename",
-        )
-        for path, data in files:
+        for path, text in files:
             with path.open("x", encoding="utf-8") as f:
-                f.write(data)
+                f.write(text)
         if not a.json:
-            print(out, end="")
+            print(data, end="")
     except (
         KeyError,
         IndexError,
