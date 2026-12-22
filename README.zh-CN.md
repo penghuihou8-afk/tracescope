@@ -2,13 +2,13 @@
 
 把 Agent 的运行日志变成一份可交互的离线报告，查清时间花在哪、Token 有没有重复算，以及改动后用户要多等多久。
 
-[English](README.md) · [打开示例报告](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html) · [安装](docs/install.md) · [数据来源](examples/public/README.md)
+[English](README.md) · [打开示例报告](https://github.com/PenghuiHou/agent-trace/raw/refs/heads/main/examples/report.html) · [安装](docs/install.md) · [数据来源](examples/public/README.md)
 
 一次天气查询从开始到结束用了 **4.08 秒**。把日志里 12 次调用的耗时加起来，却有 **24.22 秒**。父调用已经包含子调用，再加一次就重复了。点开下图的 `Step 2`，可以看到这一步的 2.85 秒几乎都花在模型调用上。天气工具本身只用了 0.078 毫秒。
 
-[![天气查询的调用时间线。第二步占总耗时 69.9%，右侧展示子调用覆盖和自身耗时。](docs/report.zh-CN.jpg)](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html)
+[![天气查询的调用时间线。第二步占总耗时 69.9%，右侧展示子调用覆盖和自身耗时。](docs/report.zh-CN.jpg)](https://github.com/PenghuiHou/agent-trace/raw/refs/heads/main/examples/report.html)
 
-把 [report.html](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html) 保存到本地，用浏览器打开。右上角可以切换两次天气查询。在「Token 与费用」里，你可以看到同一笔用量如何在 Agent、模型封装和底层调用上被记录了三次。逐层相加是 9,840，按最深层记录统计是 **3,280**。
+把 [report.html](https://github.com/PenghuiHou/agent-trace/raw/refs/heads/main/examples/report.html) 保存到本地，用浏览器打开。右上角可以切换两次天气查询。在「Token 与费用」里，你可以看到同一笔用量如何在 Agent、模型封装和底层调用上被记录了三次。逐层相加是 9,840，按最深层记录统计是 **3,280**。
 
 ## 什么时候用
 
@@ -22,7 +22,7 @@
 <details>
 <summary>查看 1,400 次运行的对比截图</summary>
 
-[![按 MBPP 和 NL2Bash 分组的耗时、异常数和输出 Token 对比。](docs/compare.zh-CN.jpg)](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html)
+[![按 MBPP 和 NL2Bash 分组的耗时、异常数和输出 Token 对比。](docs/compare.zh-CN.jpg)](https://github.com/PenghuiHou/agent-trace/raw/refs/heads/main/examples/report.html)
 
 「批量对比」使用另一份公开数据。两款 Qwen3 模型各跑了 700 道相同的题。数据集没有给出答案评分，所以成功率留空。工具出现非零退出码后，Agent 仍可能完成任务。运行环境也可能不同，不能据此给模型排综合名次。
 
@@ -37,7 +37,7 @@
 ## 怎么用
 
 ```sh
-npx skills add penghuihou8-afk/agent-trace
+npx skills add PenghuiHou/agent-trace
 ```
 
 [安装 Skill](docs/install.md) 后，把日志路径和问题交给 Agent。
@@ -50,7 +50,7 @@ npx skills add penghuihou8-afk/agent-trace
 python3 scripts/analyze.py examples/agent.jsonl --before examples/baseline.csv --lang zh --out local/review
 ```
 
-[并行检索教学示例](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/parallel.html) 使用[模拟数据](examples/join.json)。在「优化模拟」中选择 `Retrieve`，缩短 30%。固定其他调用的启动时间时，整次任务节省 0 秒。允许后续生成沿显式依赖提前启动时，预计节省 1.2 秒。
+[并行检索教学示例](https://github.com/PenghuiHou/agent-trace/raw/refs/heads/main/examples/parallel.html) 使用[模拟数据](examples/join.json)。在「优化模拟」中选择 `Retrieve`，缩短 30%。固定其他调用的启动时间时，整次任务节省 0 秒。允许后续生成沿显式依赖提前启动时，预计节省 1.2 秒。
 
 ## 输出
 

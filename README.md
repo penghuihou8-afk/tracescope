@@ -2,13 +2,13 @@
 
 Turn an agent trace into an offline report. Find slow calls, check for duplicate token counts, and compare latency across releases.
 
-[简体中文](README.zh-CN.md) · [Sample report](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html) · [Install](docs/install.md) · [Data sources](examples/public/README.md)
+[简体中文](README.zh-CN.md) · [Sample report](https://github.com/PenghuiHou/agent-trace/raw/refs/heads/main/examples/report.html) · [Install](docs/install.md) · [Data sources](examples/public/README.md)
 
 A weather lookup took **4.08 seconds**. Add up the 12 spans and you get **24.22 seconds**. Each parent already includes the time its children took. Select `Step 2` in the waterfall and you’ll see that a model call accounts for almost all of its 2.85 seconds. The weather tool itself took 0.078 milliseconds.
 
-[![Weather trace with Step 2 selected. It accounts for 69.9% of elapsed time.](docs/report.jpg)](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html)
+[![Weather trace with Step 2 selected. It accounts for 69.9% of elapsed time.](docs/report.jpg)](https://github.com/PenghuiHou/agent-trace/raw/refs/heads/main/examples/report.html)
 
-Save [report.html](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html) locally, open it in a browser and select **EN**. Switch between the two weather runs. Under **Usage & cost**, the agent, model wrapper and completion each recorded the same usage. Adding every counter gives 9,840 tokens. Keeping the deepest counters gives **3,280**.
+Save [report.html](https://github.com/PenghuiHou/agent-trace/raw/refs/heads/main/examples/report.html) locally, open it in a browser and select **EN**. Switch between the two weather runs. Under **Usage & cost**, the agent, model wrapper and completion each recorded the same usage. Adding every counter gives 9,840 tokens. Keeping the deepest counters gives **3,280**.
 
 ## When to use it
 
@@ -22,7 +22,7 @@ Save [report.html](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads
 <details>
 <summary>Compare 1,400 public runs</summary>
 
-[![Latency distributions, runs with errors and output tokens by model for MBPP and NL2Bash.](docs/compare.jpg)](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/report.html)
+[![Latency distributions, runs with errors and output tokens by model for MBPP and NL2Bash.](docs/compare.jpg)](https://github.com/PenghuiHou/agent-trace/raw/refs/heads/main/examples/report.html)
 
 The Compare tab uses a separate public dataset. Two Qwen3 models each ran the same 700 tasks. Answer scores are unavailable, so success stays blank. An agent can recover from a tool error. Execution environments can differ, which limits comparisons between models.
 
@@ -37,7 +37,7 @@ Each span needs a unique string `id` and two timestamps in milliseconds, `startM
 ## Run a review
 
 ```sh
-npx skills add penghuihou8-afk/agent-trace
+npx skills add PenghuiHou/agent-trace
 ```
 
 [Install the skill](docs/install.md) and give your agent the trace paths and a question.
@@ -50,7 +50,7 @@ Or run the analyzer directly from the project root with Python 3.9+. Choose a fr
 python3 scripts/analyze.py examples/agent.jsonl --before examples/baseline.csv --out local/review
 ```
 
-Try the [parallel retrieval example](https://github.com/penghuihou8-afk/agent-trace/raw/refs/heads/main/examples/parallel.html) with [synthetic spans](examples/join.json). In **Simulator**, choose `Retrieve` and reduce its duration by 30%. You save zero time with fixed starts, or 1.2 seconds if generation can start as soon as retrieval finishes.
+Try the [parallel retrieval example](https://github.com/PenghuiHou/agent-trace/raw/refs/heads/main/examples/parallel.html) with [synthetic spans](examples/join.json). In **Simulator**, choose `Retrieve` and reduce its duration by 30%. You save zero time with fixed starts, or 1.2 seconds if generation can start as soon as retrieval finishes.
 
 ## Outputs
 

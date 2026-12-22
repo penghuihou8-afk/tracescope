@@ -3,7 +3,7 @@
 Install directly from GitHub with the skills CLI.
 
 ```sh
-npx skills add penghuihou8-afk/agent-trace
+npx skills add PenghuiHou/agent-trace
 ```
 
 ## Local install
